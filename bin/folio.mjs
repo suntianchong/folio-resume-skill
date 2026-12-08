@@ -14,7 +14,7 @@ import {
   constants,
   existsSync,
   mkdirSync,
-  readFileSync,
+  readFileSync as readFileSync2,
   renameSync,
   unlinkSync,
   writeFileSync
@@ -19763,6 +19763,861 @@ var TEMPLATE_IDS = [
 var PHOTO_POSITIONS = ["right", "left", "top-center"];
 var PHOTO_SIZES = ["sm", "md", "lg"];
 
+// apps/folio-cli/src/doc-commands.ts
+import { readFileSync } from "node:fs";
+
+// packages/resume-domain/src/document-templates.ts
+var DOCUMENT_TEMPLATE_CATEGORIES = [
+  { id: "all", labelZh: "\u5168\u90E8", labelEn: "All" },
+  { id: "work", labelZh: "\u5DE5\u4F5C\u534F\u540C", labelEn: "Work" },
+  { id: "product", labelZh: "\u4EA7\u54C1\u4E0E\u6280\u672F", labelEn: "Product & Tech" },
+  { id: "writing", labelZh: "\u65E5\u5E38\u5199\u4F5C", labelEn: "Writing" }
+];
+var DOCUMENT_TEMPLATES = [
+  {
+    id: "blank",
+    category: "writing",
+    nameZh: "\u7A7A\u767D\u7EB8\u9762",
+    nameEn: "Blank Page",
+    tagZh: "\u7A7A\u767D",
+    tagEn: "Blank",
+    defaultTitleZh: "\u672A\u547D\u540D\u6587\u6863",
+    defaultTitleEn: "Untitled Document",
+    contentZh: "# \u672A\u547D\u540D\u6587\u6863\n\n\u4ECE\u8FD9\u91CC\u5F00\u59CB\u5199\u4F5C\uFF0C\u6216\u5212\u9009\u4EFB\u610F\u53E5\u5B50\u7559\u7ED9\u5916\u90E8 Agent \u534F\u4F5C\u6DA6\u8272\u3002",
+    contentEn: "# Untitled Document\n\nStart writing here, or highlight any sentence to leave an annotation for your external Agent."
+  },
+  {
+    id: "meeting-notes",
+    category: "work",
+    nameZh: "\u4F1A\u8BAE\u7EAA\u8981",
+    nameEn: "Meeting Notes",
+    tagZh: "\u4F1A\u8BAE",
+    tagEn: "Meeting",
+    defaultTitleZh: "\u9879\u76EE\u8BC4\u5BA1\u4F1A\u8BAE\u7EAA\u8981",
+    defaultTitleEn: "Project Review Notes",
+    contentZh: [
+      "# \u9879\u76EE\u8BC4\u5BA1\u4F1A\u8BAE\u7EAA\u8981",
+      "",
+      "- **\u65F6\u95F4**\uFF1A2026-XX-XX",
+      "- **\u53C2\u4F1A**\uFF1A\u4EA7\u54C1\u3001\u7814\u53D1\u3001\u8BBE\u8BA1",
+      "- **\u8BAE\u9898**\uFF1A\u6838\u5FC3\u65B9\u6848\u5BF9\u9F50\u4E0E\u6392\u671F\u786E\u8BA4",
+      "",
+      "## \u6838\u5FC3\u7ED3\u8BBA",
+      "",
+      "1. \u786E\u8BA4\u9996\u671F\u8303\u56F4\u4EC5\u4FDD\u7559\u6700\u9AD8\u9891\u6838\u5FC3\u95ED\u73AF\uFF0C\u5176\u4F59\u9700\u6C42\u5EF6\u540E\u81F3\u4E8C\u671F\u3002",
+      "2. \u5173\u952E\u6570\u636E\u53D8\u66F4\u9700\u7ECF\u8FC7\u663E\u5F0F\u786E\u8BA4\uFF0C\u907F\u514D\u9759\u9ED8\u8986\u5199\u3002",
+      "",
+      "## \u884C\u52A8\u9879",
+      "",
+      "| \u4E8B\u9879 | \u8D1F\u8D23\u4EBA | \u622A\u6B62\u65E5\u671F | \u72B6\u6001 |",
+      "| :--- | :--- | :--- | :--- |",
+      "| \u5B8C\u6210\u63A5\u53E3\u5951\u7EA6\u8BC4\u5BA1 | \u5F85\u8865\u5145 | \u5468\u4E09 | \u8FDB\u884C\u4E2D |",
+      "| \u8F93\u51FA\u89C6\u89C9\u8D70\u67E5\u6E05\u5355 | \u5F85\u8865\u5145 | \u5468\u4E94 | \u5F85\u5F00\u59CB |",
+      "",
+      "## \u5F85\u51B3\u95EE\u9898",
+      "",
+      "- \u5916\u90E8\u534F\u4F5C\u6743\u9650\u7C92\u5EA6\u662F\u5426\u9700\u8981\u6309\u9879\u76EE\u9694\u79BB\uFF1F"
+    ].join("\n"),
+    contentEn: [
+      "# Project Review Notes",
+      "",
+      "- **Date**: 2026-XX-XX",
+      "- **Attendees**: Product, Engineering, Design",
+      "- **Topic**: Scope alignment and delivery milestones",
+      "",
+      "## Key Decisions",
+      "",
+      "1. Keep v1 focused on the essential workflow and defer non-critical enhancements.",
+      "2. Require explicit confirmation on high-impact updates.",
+      "",
+      "## Action Items",
+      "",
+      "| Task | Owner | Due | Status |",
+      "| :--- | :--- | :--- | :--- |",
+      "| Finalize API contract | TBD | Wed | In progress |",
+      "| Run visual QA pass | TBD | Fri | Queued |"
+    ].join("\n")
+  },
+  {
+    id: "weekly-report",
+    category: "work",
+    nameZh: "\u5DE5\u4F5C\u5468\u62A5",
+    nameEn: "Weekly Update",
+    tagZh: "\u5468\u62A5",
+    tagEn: "Weekly",
+    defaultTitleZh: "\u7B2C XX \u5468\u5DE5\u4F5C\u5468\u62A5",
+    defaultTitleEn: "Weekly Progress Update",
+    contentZh: [
+      "# \u7B2C XX \u5468\u5DE5\u4F5C\u5468\u62A5",
+      "",
+      "> \u4E00\u53E5\u8BDD\u603B\u7ED3\uFF1A\u672C\u5468\u5B8C\u6210\u6838\u5FC3\u6A21\u5757\u8054\u8C03\u4E0E\u95E8\u7981\u9A8C\u6536\uFF0C\u5173\u952E\u6307\u6807\u4FDD\u6301\u5E73\u7A33\u3002",
+      "",
+      "## \u672C\u5468\u5173\u952E\u8FDB\u5C55",
+      "",
+      "- **\u6838\u5FC3\u4EA4\u4ED8**\uFF1A\u5B8C\u6210\u4E3B\u6D41\u7A0B\u5F00\u53D1\u4E0E\u81EA\u6D4B\uFF0C\u5DF2\u8FDB\u5165\u7070\u5EA6\u9A8C\u8BC1\u9636\u6BB5\u3002",
+      "- **\u8D28\u91CF\u63D0\u5347**\uFF1A\u6E05\u7406\u5386\u53F2\u9057\u7559\u8FB9\u754C\u95EE\u9898\uFF0C\u56DE\u5F52\u6D4B\u8BD5\u5168\u7EFF\u3002",
+      "",
+      "## \u5173\u952E\u6307\u6807",
+      "",
+      "| \u6307\u6807 | \u672C\u5468 | \u4E0A\u5468 | \u53D8\u5316\u8BF4\u660E |",
+      "| :--- | :--- | :--- | :--- |",
+      "| \u6838\u5FC3\u8F6C\u5316\u7387 | --% | --% | \u5F85\u586B\u5165\u771F\u5B9E\u6570\u636E |",
+      "| \u54CD\u5E94\u8017\u65F6 P95 | --ms | --ms | \u5F85\u586B\u5165\u771F\u5B9E\u6570\u636E |",
+      "",
+      "## \u98CE\u9669\u4E0E\u534F\u540C",
+      "",
+      "- \u9700\u4E0E\u4E0A\u6E38\u56E2\u961F\u786E\u8BA4\u4E0B\u5468\u63A5\u53E3\u51BB\u7ED3\u7A97\u53E3\u3002",
+      "",
+      "## \u4E0B\u5468\u8BA1\u5212",
+      "",
+      "1. \u5B8C\u6210\u6700\u7EC8\u9A8C\u6536\u5E76\u6574\u7406\u53D1\u5E03\u8BF4\u660E\u3002",
+      "2. \u542F\u52A8\u4E0B\u4E00\u9636\u6BB5\u9700\u6C42\u8C03\u7814\u3002"
+    ].join("\n"),
+    contentEn: [
+      "# Weekly Progress Update",
+      "",
+      "> TL;DR: Core milestone delivered and verified; next week focuses on release readiness.",
+      "",
+      "## Highlights",
+      "",
+      "- **Shipped**: Completed core workflow integration and regression checks.",
+      "- **Quality**: Resolved edge-case defects before handoff.",
+      "",
+      "## Next Week",
+      "",
+      "1. Complete stakeholder acceptance.",
+      "2. Kick off discovery for the next milestone."
+    ].join("\n")
+  },
+  {
+    id: "prd-brief",
+    category: "product",
+    nameZh: "\u9700\u6C42\u7B80\u62A5 (PRD)",
+    nameEn: "Product Brief (PRD)",
+    tagZh: "\u4EA7\u54C1",
+    tagEn: "PRD",
+    defaultTitleZh: "\u529F\u80FD\u9700\u6C42\u7B80\u62A5",
+    defaultTitleEn: "Feature Product Brief",
+    contentZh: [
+      "# \u529F\u80FD\u9700\u6C42\u7B80\u62A5",
+      "",
+      "## 1. \u80CC\u666F\u4E0E\u76EE\u6807",
+      "",
+      "\u6E05\u6670\u63CF\u8FF0\u5F53\u524D\u7528\u6237\u75DB\u70B9\u3001\u89E6\u53D1\u573A\u666F\u4EE5\u53CA\u672C\u8F6E\u8FED\u4EE3\u5E0C\u671B\u8FBE\u6210\u7684\u53EF\u9A8C\u8BC1\u7ED3\u679C\u3002",
+      "",
+      "## 2. \u6838\u5FC3\u7528\u6237\u8DEF\u5F84",
+      "",
+      "1. **\u5165\u53E3\u53D1\u73B0**\uFF1A\u7528\u6237\u5728\u4EC0\u4E48\u573A\u666F\u4E0B\u8FDB\u5165\u8BE5\u529F\u80FD\u3002",
+      "2. **\u6838\u5FC3\u64CD\u4F5C**\uFF1A\u5B8C\u6210\u5173\u952E\u4EFB\u52A1\u6240\u9700\u7684\u6700\u5C11\u6B65\u9AA4\u3002",
+      "3. **\u53CD\u9988\u95ED\u73AF**\uFF1A\u64CD\u4F5C\u5B8C\u6210\u540E\u5982\u4F55\u786E\u8BA4\u7ED3\u679C\u4E0E\u56DE\u9000\u3002",
+      "",
+      "## 3. \u9A8C\u6536\u6807\u51C6",
+      "",
+      "- \u684C\u9762\u7AEF\u4E0E\u624B\u673A\u7AEF\u6838\u5FC3\u4EA4\u4E92\u5B8C\u6574\u53EF\u7528\uFF0C\u65E0\u963B\u585E\u6027\u9519\u8BEF\u3002",
+      "- \u4E0D\u7834\u574F\u73B0\u6709\u6838\u5FC3\u6D41\u7A0B\u4E0E\u5386\u53F2\u6570\u636E\u517C\u5BB9\u6027\u3002",
+      "",
+      "## 4. \u672C\u671F\u4E0D\u505A",
+      "",
+      "- \u660E\u786E\u6392\u9664\u7684\u4F4E\u4F18\u5148\u7EA7\u6269\u5C55\u80FD\u529B\uFF0C\u9632\u6B62\u8303\u56F4\u8513\u5EF6\u3002"
+    ].join("\n"),
+    contentEn: [
+      "# Feature Product Brief",
+      "",
+      "## 1. Context & Goal",
+      "",
+      "State the user problem, why now, and the measurable outcome for this iteration.",
+      "",
+      "## 2. Core User Flow",
+      "",
+      "1. **Entry**: Where the user discovers the workflow.",
+      "2. **Action**: Shortest path to complete the task.",
+      "3. **Closure**: Clear feedback and safe recovery.",
+      "",
+      "## 3. Non-Goals",
+      "",
+      "- List explicitly excluded extensions to keep scope tight."
+    ].join("\n")
+  },
+  {
+    id: "tech-rfc",
+    category: "product",
+    nameZh: "\u6280\u672F\u65B9\u6848 (RFC)",
+    nameEn: "Technical RFC",
+    tagZh: "\u6280\u672F",
+    tagEn: "RFC",
+    defaultTitleZh: "\u6280\u672F\u67B6\u6784\u8BBE\u8BA1\u65B9\u6848",
+    defaultTitleEn: "Technical Design RFC",
+    contentZh: [
+      "# \u6280\u672F\u67B6\u6784\u8BBE\u8BA1\u65B9\u6848",
+      "",
+      "## 1. \u95EE\u9898\u5B9A\u4E49\u4E0E\u7EA6\u675F",
+      "",
+      "\u8BF4\u660E\u6027\u80FD\u3001\u6570\u636E\u4E00\u81F4\u6027\u3001\u5E76\u53D1\u5B89\u5168\u6216\u517C\u5BB9\u6027\u65B9\u9762\u7684\u786C\u6027\u7EA6\u675F\u3002",
+      "",
+      "## 2. \u65B9\u6848\u8BBE\u8BA1",
+      "",
+      "\u63CF\u8FF0\u6838\u5FC3\u6570\u636E\u6A21\u578B\u3001\u72B6\u6001\u673A\u6D41\u8F6C\u4EE5\u53CA\u6A21\u5757\u8FB9\u754C\u5212\u5206\u3002",
+      "",
+      "```ts",
+      "// \u5173\u952E\u63A5\u53E3\u5951\u7EA6\u793A\u4F8B",
+      "export interface ChangeRequest {",
+      "  baseVersion: number;",
+      "  idempotencyKey: string;",
+      "}",
+      "```",
+      "",
+      "## 3. \u5907\u9009\u65B9\u6848\u4E0E\u53D6\u820D",
+      "",
+      "- **\u65B9\u6848 A\uFF08\u63A8\u8350\uFF09**\uFF1A\u7ED3\u6784\u7B80\u6D01\u3001\u98CE\u9669\u53EF\u63A7\uFF0C\u4F18\u5148\u843D\u5730\u3002",
+      "- **\u65B9\u6848 B\uFF08\u4E0D\u91C7\u7528\uFF09**\uFF1A\u6539\u9020\u6210\u672C\u9AD8\u4E14\u5F15\u5165\u989D\u5916\u8FD0\u7EF4\u590D\u6742\u5EA6\u3002",
+      "",
+      "## 4. \u6D4B\u8BD5\u4E0E\u56DE\u6EDA\u9884\u6848",
+      "",
+      "- \u5173\u952E\u8FB9\u754C\u9700\u8865\u5145\u81EA\u52A8\u5316\u56DE\u5F52\u6D4B\u8BD5\uFF0C\u5F02\u5E38\u65F6\u652F\u6301\u4E00\u952E\u56DE\u9000\u81F3\u4E0A\u4E00\u7A33\u5B9A\u7248\u672C\u3002"
+    ].join("\n"),
+    contentEn: [
+      "# Technical Design RFC",
+      "",
+      "## 1. Problem & Constraints",
+      "",
+      "Outline consistency, latency, security, and backward-compatibility requirements.",
+      "",
+      "## 2. Proposed Architecture",
+      "",
+      "Describe data boundaries, state transitions, and failure handling.",
+      "",
+      "## 3. Rollback Plan",
+      "",
+      "- Document how to revert safely with zero data corruption."
+    ].join("\n")
+  },
+  {
+    id: "retro-review",
+    category: "work",
+    nameZh: "\u9879\u76EE\u590D\u76D8",
+    nameEn: "Postmortem / Retro",
+    tagZh: "\u590D\u76D8",
+    tagEn: "Retro",
+    defaultTitleZh: "\u9636\u6BB5\u9879\u76EE\u590D\u76D8\u62A5\u544A",
+    defaultTitleEn: "Project Retrospective",
+    contentZh: [
+      "# \u9636\u6BB5\u9879\u76EE\u590D\u76D8\u62A5\u544A",
+      "",
+      "## 1. \u76EE\u6807\u4E0E\u7ED3\u679C\u5BF9\u7167",
+      "",
+      "| \u7EF4\u5EA6 | \u9884\u671F\u76EE\u6807 | \u5B9E\u9645\u7ED3\u679C | \u504F\u5DEE\u8BF4\u660E |",
+      "| :--- | :--- | :--- | :--- |",
+      "| \u4EA4\u4ED8\u5468\u671F | \u6309\u671F\u4E0A\u7EBF | \u5F85\u586B\u5199 | \u65E0 / \u5EF6\u671F\u539F\u56E0 |",
+      "| \u6838\u5FC3\u8D28\u91CF | \u96F6 P0 \u6545\u969C | \u5F85\u586B\u5199 | \u5173\u952E\u76D1\u63A7\u8868\u73B0 |",
+      "",
+      "## 2. \u505A\u5F97\u597D\u7684\u5730\u65B9\uFF08Keep\uFF09",
+      "",
+      "- \u63D0\u524D\u9501\u5B9A\u63A5\u53E3\u5951\u7EA6\uFF0C\u51CF\u5C11\u8DE8\u89D2\u8272\u8FD4\u5DE5\u3002",
+      "",
+      "## 3. \u6839\u56E0\u5206\u6790\uFF08Problem\uFF09",
+      "",
+      "- \u533A\u5206\u8868\u8C61\u4E0E\u7CFB\u7EDF\u6027\u6839\u56E0\uFF0C\u4E0D\u5F52\u548E\u4E2A\u4EBA\u3002",
+      "",
+      "## 4. \u53EF\u843D\u5730\u6539\u8FDB\u52A8\u4F5C\uFF08Try\uFF09",
+      "",
+      "1. \u5C06\u9AD8\u9891\u8E29\u5751\u6C89\u6DC0\u4E3A\u81EA\u52A8\u5316\u68C0\u67E5\u95E8\u7981\u3002",
+      "2. \u660E\u786E\u4E0B\u8F6E\u8BC4\u5BA1\u8282\u70B9\u4E0E\u8D23\u4EFB\u4EBA\u3002"
+    ].join("\n"),
+    contentEn: [
+      "# Project Retrospective",
+      "",
+      "## 1. Outcome vs. Goal",
+      "",
+      "Compare planned objectives against measured outcomes.",
+      "",
+      "## 2. What Went Well",
+      "",
+      "- Clear contract alignment early in the cycle.",
+      "",
+      "## 3. Concrete Follow-Ups",
+      "",
+      "1. Convert recurring issues into automated checks."
+    ].join("\n")
+  },
+  {
+    id: "essay-note",
+    category: "writing",
+    nameZh: "\u957F\u6587\u5199\u4F5C",
+    nameEn: "Essay & Article",
+    tagZh: "\u5199\u4F5C",
+    tagEn: "Essay",
+    defaultTitleZh: "\u6DF1\u5EA6\u89C2\u5BDF\u8349\u7A3F",
+    defaultTitleEn: "Long-Form Essay Draft",
+    contentZh: [
+      "# \u6DF1\u5EA6\u89C2\u5BDF\u8349\u7A3F",
+      "",
+      "> \u6838\u5FC3\u547D\u9898\uFF1A\u7528\u4E00\u53E5\u8BDD\u6982\u62EC\u6574\u7BC7\u6587\u7AE0\u6700\u503C\u5F97\u8BFB\u8005\u8BB0\u4F4F\u7684\u5224\u65AD\u3002",
+      "",
+      "## \u5BFC\u8BED",
+      "",
+      "\u4ECE\u4E00\u4E2A\u5177\u4F53\u7684\u771F\u5B9E\u89C2\u5BDF\u6216\u53CD\u76F4\u89C9\u73B0\u8C61\u5207\u5165\uFF0C\u5F15\u51FA\u672C\u6587\u8981\u56DE\u7B54\u7684\u6838\u5FC3\u95EE\u9898\u3002",
+      "",
+      "## \u4E00\u3001\u73B0\u8C61\u80CC\u540E\u7684\u7ED3\u6784\u53D8\u5316",
+      "",
+      "\u5C55\u5F00\u7B2C\u4E00\u5C42\u8BBA\u636E\uFF0C\u7ED3\u5408\u5177\u4F53\u6848\u4F8B\u8BF4\u660E\u4E3A\u4EC0\u4E48\u8FD9\u4EF6\u4E8B\u6B63\u5728\u53D1\u751F\u3002",
+      "",
+      "## \u4E8C\u3001\u88AB\u5FFD\u7565\u7684\u5173\u952E\u7EA6\u675F",
+      "",
+      "\u8BA8\u8BBA\u5E38\u89C1\u8BEF\u533A\u4E0E\u53CD\u9762\u89C6\u89D2\uFF0C\u8BA9\u8BBA\u8FF0\u66F4\u52A0\u7ACB\u4F53\u514B\u5236\u3002",
+      "",
+      "## \u7ED3\u8BED",
+      "",
+      "\u6536\u675F\u56DE\u5F00\u7BC7\u95EE\u9898\uFF0C\u7559\u4E0B\u4E00\u4E2A\u9762\u5411\u5B9E\u8DF5\u7684\u6E05\u6670\u5224\u65AD\u3002"
+    ].join("\n"),
+    contentEn: [
+      "# Long-Form Essay Draft",
+      "",
+      "> Thesis: One crisp sentence summarizing the central argument.",
+      "",
+      "## Opening",
+      "",
+      "Start with a concrete observation that frames the question.",
+      "",
+      "## Core Argument",
+      "",
+      "Develop supporting evidence and address the strongest counter-argument.",
+      "",
+      "## Closing",
+      "",
+      "Return to the opening tension with an actionable takeaway."
+    ].join("\n")
+  },
+  {
+    id: "reading-notes",
+    category: "writing",
+    nameZh: "\u8BFB\u4E66\u4E0E\u7814\u7A76\u7B14\u8BB0",
+    nameEn: "Reading Notes",
+    tagZh: "\u7B14\u8BB0",
+    tagEn: "Notes",
+    defaultTitleZh: "\u8BFB\u4E66\u4E0E\u7814\u7A76\u7B14\u8BB0",
+    defaultTitleEn: "Reading & Research Notes",
+    contentZh: [
+      "# \u8BFB\u4E66\u4E0E\u7814\u7A76\u7B14\u8BB0",
+      "",
+      "- **\u6765\u6E90 / \u4F5C\u8005**\uFF1A\u5F85\u586B\u5199",
+      "- **\u4E3B\u9898\u6807\u7B7E**\uFF1A\u65B9\u6CD5\u8BBA / \u4EA7\u54C1 / \u67B6\u6784",
+      "",
+      "## \u539F\u6587\u6458\u5F55",
+      "",
+      "> \u5728\u8FD9\u91CC\u8BB0\u4E0B\u6700\u6253\u52A8\u4F60\u7684\u4E00\u6BB5\u539F\u8BDD\u6216\u5173\u952E\u5B9A\u4E49\u3002",
+      "",
+      "## \u6211\u7684\u63D0\u70BC\u4E0E\u601D\u8003",
+      "",
+      "- **\u6838\u5FC3\u6D1E\u89C1**\uFF1A\u8FD9\u6BB5\u5185\u5BB9\u4FEE\u6B63\u4E86\u6211\u539F\u6709\u7684\u54EA\u4E2A\u8BA4\u77E5\uFF1F",
+      "- **\u5173\u8054\u7ECF\u9A8C**\uFF1A\u548C\u6211\u6B63\u5728\u505A\u7684\u9879\u76EE\u6709\u4EC0\u4E48\u76F4\u63A5\u8FDE\u63A5\uFF1F",
+      "",
+      "## \u884C\u52A8\u542F\u53D1",
+      "",
+      "1. \u4E0B\u4E00\u6B21\u5B9E\u8DF5\u65F6\u53EF\u4EE5\u7ACB\u523B\u5C1D\u8BD5\u7684\u4E00\u6761\u5177\u4F53\u52A8\u4F5C\u3002"
+    ].join("\n"),
+    contentEn: [
+      "# Reading & Research Notes",
+      "",
+      "- **Source / Author**: TBD",
+      "- **Tags**: Strategy / Product / Engineering",
+      "",
+      "## Key Quote",
+      "",
+      "> Capture the passage worth revisiting.",
+      "",
+      "## Synthesis & Takeaways",
+      "",
+      "- What assumption did this challenge, and how does it apply to current work?"
+    ].join("\n")
+  }
+];
+function getDocumentTemplateById(id2) {
+  const normalized = id2.trim();
+  return DOCUMENT_TEMPLATES.find((tpl) => tpl.id === normalized);
+}
+function extractTemplateHeadings(content) {
+  const headings = [];
+  let inFence = false;
+  for (const rawLine of content.replace(/\r\n?/g, "\n").split("\n")) {
+    if (/^\s*(?:`{3,}|~{3,})/.test(rawLine)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const match = /^\s*(#{1,6})\s+(.+?)\s*#*$/.exec(rawLine);
+    if (match) {
+      headings.push({ level: match[1].length, text: match[2].trim() });
+    }
+  }
+  return headings;
+}
+
+// apps/folio-cli/src/doc-commands.ts
+var DOC_GROUP = "doc";
+var DOC_COMMAND_SPECS = [
+  [
+    "doc templates",
+    "Offline catalog of Folio's built-in writing templates (summaries & headings only; pass <templateId> for full Markdown skeleton)",
+    "--category --lang",
+    "documents/templates"
+  ],
+  [
+    "doc list",
+    "Document summaries only (word/paragraph counts, open annotations, pending proposals); never returns body content",
+    "--archived",
+    "documents/list"
+  ],
+  [
+    "doc outline",
+    "Document metadata, ATX headings and open text-selection annotations without body prose; read before doc get",
+    "",
+    "documents/outline"
+  ],
+  [
+    "doc get",
+    "Read full document content, annotations and pending proposals for the selected document",
+    "",
+    "documents/get"
+  ],
+  [
+    "doc propose",
+    "Submit a pending document edit proposal with optimistic-lock baseVersion and rationale; never modifies saved content",
+    "--base-version --intent --title --content-file --rationale-file --annotations --idempotency-key --supersedes --file",
+    "documents/propose"
+  ],
+  [
+    "doc preview",
+    "Create a short-lived read-only mobile H5 preview link for a pending document proposal",
+    "--doc",
+    "documents/preview"
+  ]
+];
+var DOC_USAGE = {
+  "doc templates": "[<templateId>] [--category <all|work|product|writing>] [--lang <zh|en>]",
+  "doc list": "[--archived]",
+  "doc outline": "<docId>",
+  "doc get": "<docId>",
+  "doc propose": "[<docId>] [--base-version <n>] [--intent <text>] [--title <text>] [--content-file <md>] [--rationale-file <json>] [--annotations <id1,id2>] [--idempotency-key <key>] [--supersedes <proposalId>] [--file <proposal.json>] # or stdin",
+  "doc preview": "<docId> <proposalId> | <proposalId> --doc <docId>"
+};
+var DOC_BOOLEAN_FLAGS = ["--archived"];
+var DOC_HUMAN_ONLY_SUBCOMMANDS = /* @__PURE__ */ new Set([
+  "accept",
+  "reject",
+  "export",
+  "delete",
+  "create",
+  "save",
+  "archive",
+  "restore"
+]);
+var DOC_PROPOSE_FIELD_FLAGS = [
+  "--base-version",
+  "--intent",
+  "--title",
+  "--content-file",
+  "--rationale-file",
+  "--annotations",
+  "--idempotency-key",
+  "--supersedes"
+];
+var nonEmptyId = external_exports.string().trim().min(1);
+var positiveVersion = external_exports.number().int().positive();
+var docRationaleItemSchema = external_exports.object({
+  target: external_exports.string().trim().min(1).max(160),
+  reason: external_exports.string().trim().min(1).max(600),
+  annotationId: external_exports.string().trim().min(1).max(120).optional()
+}).strict();
+var docTemplatesInputSchema = external_exports.object({
+  templateId: nonEmptyId.optional(),
+  category: external_exports.enum(["all", "work", "product", "writing"]).default("all"),
+  lang: external_exports.enum(["zh", "en"]).default("zh")
+}).strict();
+var docListInputSchema = external_exports.object({
+  includeArchived: external_exports.boolean().default(false)
+}).strict();
+var docIdInputSchema = external_exports.object({
+  docId: nonEmptyId
+}).strict();
+var docProposePayloadSchema = external_exports.object({
+  baseVersion: positiveVersion,
+  intent: external_exports.string().trim().min(1).max(500),
+  proposedTitle: external_exports.string().trim().min(1).max(200).optional(),
+  proposedContent: external_exports.string().max(5e5).refine((value) => value.trim().length > 0, "proposedContent \u4E0D\u80FD\u4E3A\u7A7A\u3002"),
+  rationale: external_exports.array(docRationaleItemSchema).max(50).optional(),
+  addressedAnnotationIds: external_exports.array(nonEmptyId.max(120)).max(100).optional(),
+  idempotencyKey: nonEmptyId.max(200).optional(),
+  supersedesProposalId: nonEmptyId.max(120).optional()
+}).strict();
+var docPreviewInputSchema = external_exports.object({
+  docId: nonEmptyId,
+  proposalId: nonEmptyId
+}).strict();
+var stripContentField = (item) => {
+  if (!item || typeof item !== "object") return item;
+  const { content: _omitted, ...rest } = item;
+  return rest;
+};
+var validateWithSchema = (schema, input2, fail2) => {
+  const parsed = schema.safeParse(input2);
+  if (!parsed.success) {
+    fail2("VALIDATION_ERROR", "\u6587\u6863 CLI \u8F93\u5165\u4E0D\u7B26\u5408\u53C2\u6570\u7EA6\u675F\u3002", parsed.error.issues);
+  }
+  return parsed.data;
+};
+var parseDocPositionalArgs = (args2, specFlags, booleanFlags, fail2) => {
+  const positional = [];
+  for (let i = 2; i < args2.length; i++) {
+    const argument = args2[i];
+    if (argument.startsWith("-")) {
+      if (!specFlags.has(argument)) {
+        fail2("UNKNOWN_OPTION", `\u4E0D\u652F\u6301\u53C2\u6570 ${argument}\u3002`);
+      }
+      if (args2.indexOf(argument) !== i) {
+        fail2("INVALID_ARGUMENT", `\u53C2\u6570 ${argument} \u91CD\u590D\u3002`);
+      }
+      if (!booleanFlags.has(argument) && (!args2[i + 1] || args2[i + 1].startsWith("--"))) {
+        fail2("INVALID_ARGUMENT", `\u53C2\u6570 ${argument} \u9700\u8981\u503C\u3002`);
+      }
+      if (!booleanFlags.has(argument)) i++;
+    } else {
+      positional.push(argument);
+    }
+  }
+  return positional;
+};
+var checkDocArguments = (args2, option2, fail2) => {
+  const subcommand = args2[1];
+  if (subcommand && DOC_HUMAN_ONLY_SUBCOMMANDS.has(subcommand)) {
+    fail2(
+      "ACTION_NOT_ALLOWED",
+      `\u6587\u6863\u64CD\u4F5C doc ${subcommand} \u4E3A\u4EBA\u7C7B\u5DE5\u4F5C\u53F0\u72EC\u5360\u52A8\u4F5C\uFF08\u542B Markdown .md \u4E0E Word .docx \u5BFC\u51FA\u3001\u91C7\u7EB3/\u62D2\u7EDD\u63D0\u6848\u4E0E\u65B0\u5EFA/\u4FDD\u5B58\uFF09\uFF1BCLI \u4EC5\u652F\u6301\u53EA\u8BFB\u67E5\u8BE2\u3001\u6A21\u677F\u76EE\u5F55\u3001\u63D0\u4EA4\u63D0\u6848\u4E0E\u751F\u6210\u53EA\u8BFB\u9884\u89C8\u94FE\u63A5\u3002`
+    );
+  }
+  const key = args2.slice(0, 2).join(" ");
+  const spec = DOC_COMMAND_SPECS.find(([command]) => command === key);
+  if (!spec) {
+    fail2("UNKNOWN_COMMAND", "\u672A\u77E5\u6587\u6863\u547D\u4EE4\uFF1B\u8BF7\u8FD0\u884C folio help \u6216 folio help --json\u3002");
+  }
+  const specFlags = new Set(spec[2].split(" ").filter(Boolean));
+  const booleanFlags = new Set(DOC_BOOLEAN_FLAGS);
+  const positional = parseDocPositionalArgs(args2, specFlags, booleanFlags, fail2);
+  if (key === "doc templates") {
+    if (positional.length > 1 || positional.length === 1 && args2[2] !== positional[0]) {
+      fail2("INVALID_ARGUMENT", `\u7528\u6CD5\uFF1Afolio doc templates ${DOC_USAGE["doc templates"]}\u3002`);
+    }
+    if (positional.length === 1 && option2("--category") !== void 0) {
+      fail2("INVALID_ARGUMENT", "\u67E5\u8BE2\u5355\u4E2A\u6A21\u677F\u9AA8\u67B6\u65F6\u4E0D\u80FD\u540C\u65F6\u6307\u5B9A --category\u3002");
+    }
+    return;
+  }
+  if (key === "doc list") {
+    if (positional.length !== 0) {
+      fail2("INVALID_ARGUMENT", "\u7528\u6CD5\uFF1Afolio doc list [--archived]\u3002\u6B64\u547D\u4EE4\u4E0D\u63A5\u53D7\u4F4D\u7F6E\u53C2\u6570\u3002");
+    }
+    return;
+  }
+  if (key === "doc outline" || key === "doc get") {
+    if (positional.length !== 1 || args2[2] !== positional[0]) {
+      fail2("INVALID_ARGUMENT", `\u7528\u6CD5\uFF1Afolio ${key} <docId>\u3002`);
+    }
+    return;
+  }
+  if (key === "doc preview") {
+    const docFlag = option2("--doc");
+    if (docFlag !== void 0) {
+      if (positional.length !== 1) {
+        fail2(
+          "INVALID_ARGUMENT",
+          "\u7528\u6CD5\uFF1Afolio doc preview <docId> <proposalId> \u6216 folio doc preview <proposalId> --doc <docId>\u3002"
+        );
+      }
+      return;
+    }
+    if (positional.length !== 2) {
+      fail2(
+        "INVALID_ARGUMENT",
+        "\u7528\u6CD5\uFF1Afolio doc preview <docId> <proposalId> \u6216 folio doc preview <proposalId> --doc <docId>\u3002"
+      );
+    }
+    return;
+  }
+  if (key === "doc propose") {
+    if (positional.length > 1 || positional.length === 1 && args2[2] !== positional[0]) {
+      fail2("INVALID_ARGUMENT", `\u7528\u6CD5\uFF1Afolio doc propose ${DOC_USAGE["doc propose"]}\u3002`);
+    }
+    const hasFile = option2("--file") !== void 0;
+    const hasFieldFlags = DOC_PROPOSE_FIELD_FLAGS.some((flag) => option2(flag) !== void 0);
+    if (hasFile && hasFieldFlags) {
+      fail2(
+        "INVALID_ARGUMENT",
+        "--file \u4E3A\u5B8C\u6574 JSON \u8F93\u5165\u6A21\u5F0F\uFF0C\u4E0D\u80FD\u4E0E\u5355\u5B57\u6BB5\u53C2\u6570\u6DF7\u7528\uFF08\u4EC5\u53EF\u4E0E\u4F4D\u7F6E\u53C2\u6570 <docId> \u540C\u7528\uFF09\u3002"
+      );
+    }
+    if (hasFieldFlags && positional.length === 0) {
+      fail2(
+        "INVALID_ARGUMENT",
+        "\u4F7F\u7528\u5355\u5B57\u6BB5\u53C2\u6570\u63D0\u4EA4\u63D0\u6848\u65F6\u5FC5\u987B\u63D0\u4F9B\u4F4D\u7F6E\u53C2\u6570 <docId>\uFF1Afolio doc propose <docId> --base-version <n> --intent <text> --content-file <md>\u3002"
+      );
+    }
+    return;
+  }
+};
+var readUtf8File = (filePath, flagName, fail2) => {
+  try {
+    return readFileSync(filePath, "utf8");
+  } catch {
+    fail2(
+      "INPUT_FILE_ERROR",
+      `\u65E0\u6CD5\u8BFB\u53D6 ${flagName} \u6307\u5B9A\u7684\u6587\u4EF6\uFF1B\u8DEF\u5F84\u76F8\u5BF9\u8C03\u7528\u65B9 cwd\uFF0C\u672A\u53D1\u9001\u4E1A\u52A1\u8BF7\u6C42\u3002`
+    );
+  }
+};
+var parseAnnotationsFlag = (raw, fail2) => {
+  const parts = raw.split(",").map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0) {
+    fail2("VALIDATION_ERROR", "--annotations \u9700\u8981\u81F3\u5C11\u4E00\u4E2A\u9017\u53F7\u5206\u9694\u7684\u6279\u6CE8 ID\u3002");
+  }
+  return Array.from(new Set(parts));
+};
+var resolveProposeRequest = async (ctx) => {
+  const { args: args2, option: option2, fail: fail2, readPayload: readPayload2 } = ctx;
+  const positionalDocId = args2[2] && !args2[2].startsWith("-") ? args2[2] : void 0;
+  const hasFieldFlags = DOC_PROPOSE_FIELD_FLAGS.some((flag) => option2(flag) !== void 0);
+  if (!hasFieldFlags) {
+    const raw = await readPayload2();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      fail2("VALIDATION_ERROR", "\u63D0\u6848 JSON \u9876\u5C42\u5FC5\u987B\u662F\u5BF9\u8C61\u3002");
+    }
+    const record2 = raw;
+    const bodyDocId = typeof record2.documentId === "string" ? record2.documentId : typeof record2.docId === "string" ? record2.docId : void 0;
+    if (positionalDocId && bodyDocId && positionalDocId.trim() !== bodyDocId.trim()) {
+      fail2(
+        "VALIDATION_ERROR",
+        "\u4F4D\u7F6E\u53C2\u6570 <docId> \u4E0E JSON \u4E2D\u7684 documentId \u4E0D\u4E00\u81F4\uFF1B\u672A\u53D1\u9001\u4E1A\u52A1\u8BF7\u6C42\u3002"
+      );
+    }
+    const resolvedDocId2 = validateWithSchema(
+      docIdInputSchema,
+      { docId: positionalDocId ?? bodyDocId ?? "" },
+      fail2
+    ).docId;
+    const { documentId: _documentId, docId: _docId, ...payload2 } = record2;
+    const body2 = validateWithSchema(docProposePayloadSchema, payload2, fail2);
+    return { docId: resolvedDocId2, body: body2 };
+  }
+  const resolvedDocId = validateWithSchema(
+    docIdInputSchema,
+    { docId: positionalDocId ?? "" },
+    fail2
+  ).docId;
+  const baseVersionRaw = option2("--base-version");
+  const baseVersion = baseVersionRaw !== void 0 ? Number(baseVersionRaw) : void 0;
+  const intent = option2("--intent");
+  const proposedTitle = option2("--title");
+  const contentFile = option2("--content-file");
+  const rationaleFile = option2("--rationale-file");
+  const annotationsRaw = option2("--annotations");
+  const idempotencyKey = option2("--idempotency-key");
+  const supersedesProposalId = option2("--supersedes");
+  const proposedContent = contentFile !== void 0 ? readUtf8File(contentFile, "--content-file", fail2) : void 0;
+  let rationale;
+  if (rationaleFile !== void 0) {
+    const rawText = readUtf8File(rationaleFile, "--rationale-file", fail2);
+    try {
+      rationale = JSON.parse(rawText);
+    } catch {
+      fail2("INVALID_JSON", "--rationale-file \u5185\u5BB9\u4E0D\u662F\u6709\u6548 JSON\uFF1B\u672A\u53D1\u9001\u4E1A\u52A1\u8BF7\u6C42\u3002");
+    }
+  }
+  const addressedAnnotationIds = annotationsRaw !== void 0 ? parseAnnotationsFlag(annotationsRaw, fail2) : void 0;
+  const payload = {
+    baseVersion,
+    intent,
+    ...proposedTitle !== void 0 ? { proposedTitle } : {},
+    proposedContent,
+    ...rationale !== void 0 ? { rationale } : {},
+    ...addressedAnnotationIds !== void 0 ? { addressedAnnotationIds } : {},
+    ...idempotencyKey !== void 0 ? { idempotencyKey } : {},
+    ...supersedesProposalId !== void 0 ? { supersedesProposalId } : {}
+  };
+  const body = validateWithSchema(docProposePayloadSchema, payload, fail2);
+  return { docId: resolvedDocId, body };
+};
+var runDocCommand = async (ctx) => {
+  const { args: args2, command, option: option2, fail: fail2, requireToken: requireToken2, request: request2 } = ctx;
+  if (command === "templates") {
+    const positionalId = args2[2] && !args2[2].startsWith("-") ? args2[2] : void 0;
+    const input2 = validateWithSchema(
+      docTemplatesInputSchema,
+      {
+        ...positionalId !== void 0 ? { templateId: positionalId } : {},
+        ...option2("--category") !== void 0 ? { category: option2("--category") } : {},
+        ...option2("--lang") !== void 0 ? { lang: option2("--lang") } : {}
+      },
+      fail2
+    );
+    const isEn = input2.lang === "en";
+    if (input2.templateId) {
+      const preset = getDocumentTemplateById(input2.templateId);
+      if (!preset) {
+        fail2("NOT_FOUND", `\u672A\u627E\u5230\u6587\u6863\u6A21\u677F ${input2.templateId}\uFF1B\u8BF7\u8FD0\u884C folio doc templates \u67E5\u770B\u5185\u7F6E\u6A21\u677F\u5217\u8868\u3002`);
+      }
+      const content = isEn ? preset.contentEn : preset.contentZh;
+      console.log(
+        JSON.stringify(
+          {
+            ok: true,
+            template: {
+              id: preset.id,
+              category: preset.category,
+              name: isEn ? preset.nameEn : preset.nameZh,
+              tag: isEn ? preset.tagEn : preset.tagZh,
+              defaultTitle: isEn ? preset.defaultTitleEn : preset.defaultTitleZh,
+              lang: input2.lang,
+              headings: extractTemplateHeadings(content),
+              content
+            }
+          },
+          null,
+          2
+        )
+      );
+      return;
+    }
+    const filtered = input2.category === "all" ? DOCUMENT_TEMPLATES : DOCUMENT_TEMPLATES.filter((tpl) => tpl.category === input2.category);
+    console.log(
+      JSON.stringify(
+        {
+          ok: true,
+          lang: input2.lang,
+          category: input2.category,
+          categories: DOCUMENT_TEMPLATE_CATEGORIES.map((cat) => ({
+            id: cat.id,
+            label: isEn ? cat.labelEn : cat.labelZh
+          })),
+          templates: filtered.map((preset) => {
+            const content = isEn ? preset.contentEn : preset.contentZh;
+            return {
+              id: preset.id,
+              category: preset.category,
+              name: isEn ? preset.nameEn : preset.nameZh,
+              tag: isEn ? preset.tagEn : preset.tagZh,
+              defaultTitle: isEn ? preset.defaultTitleEn : preset.defaultTitleZh,
+              headings: extractTemplateHeadings(content)
+            };
+          })
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+  if (command === "list") {
+    const input2 = validateWithSchema(
+      docListInputSchema,
+      { includeArchived: args2.includes("--archived") },
+      fail2
+    );
+    const query = input2.includeArchived ? "?includeArchived=1" : "";
+    const result = await request2(`/api/documents${query}`, { token: requireToken2() });
+    if (!Array.isArray(result.documents)) {
+      fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 documents \u5B57\u6BB5\u4E0D\u662F\u6570\u7EC4\u3002");
+    }
+    const documents = result.documents.map(stripContentField);
+    console.log(JSON.stringify({ ok: true, documents }, null, 2));
+    return;
+  }
+  if (command === "outline") {
+    const { docId } = validateWithSchema(docIdInputSchema, { docId: args2[2] ?? "" }, fail2);
+    const result = await request2(`/api/documents/${encodeURIComponent(docId)}/outline`, {
+      token: requireToken2()
+    });
+    if (!result.outline || typeof result.outline !== "object" || Array.isArray(result.outline)) {
+      fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 outline \u5B57\u6BB5\u65E0\u6548\u3002");
+    }
+    const outline = stripContentField(result.outline);
+    console.log(JSON.stringify({ ok: true, outline }, null, 2));
+    return;
+  }
+  if (command === "get") {
+    const { docId } = validateWithSchema(docIdInputSchema, { docId: args2[2] ?? "" }, fail2);
+    const result = await request2(`/api/documents/${encodeURIComponent(docId)}`, {
+      token: requireToken2()
+    });
+    if (!result.document || typeof result.document !== "object") {
+      fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 document \u5B57\u6BB5\u65E0\u6548\u3002");
+    }
+    console.log(
+      JSON.stringify(
+        {
+          ok: true,
+          document: result.document,
+          annotations: result.annotations ?? [],
+          pendingProposals: result.pendingProposals ?? []
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+  if (command === "propose") {
+    const { docId, body } = await resolveProposeRequest(ctx);
+    const result = await request2(`/api/documents/${encodeURIComponent(docId)}/proposals`, {
+      method: "POST",
+      token: requireToken2(),
+      body
+    });
+    if (!result.proposal || typeof result.proposal !== "object") {
+      fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 proposal \u5B57\u6BB5\u65E0\u6548\u3002");
+    }
+    console.log(
+      JSON.stringify(
+        {
+          ok: true,
+          proposal: result.proposal,
+          ...result.diff !== void 0 ? { diff: result.diff } : {},
+          ...result.diffSummary !== void 0 ? { diffSummary: result.diffSummary } : {}
+        },
+        null,
+        2
+      )
+    );
+    return;
+  }
+  if (command === "preview") {
+    const docFlag = option2("--doc");
+    const positional = [];
+    for (let i = 2; i < args2.length; i++) {
+      if (args2[i] === "--doc") {
+        i++;
+        continue;
+      }
+      if (!args2[i].startsWith("-")) positional.push(args2[i]);
+    }
+    const { docId, proposalId } = validateWithSchema(
+      docPreviewInputSchema,
+      docFlag !== void 0 ? { docId: docFlag, proposalId: positional[0] ?? "" } : { docId: positional[0] ?? "", proposalId: positional[1] ?? "" },
+      fail2
+    );
+    const result = await request2(
+      `/api/documents/${encodeURIComponent(docId)}/proposals/${encodeURIComponent(proposalId)}/preview`,
+      {
+        method: "POST",
+        token: requireToken2()
+      }
+    );
+    if (!result.preview || typeof result.preview !== "object") {
+      fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 preview \u5B57\u6BB5\u65E0\u6548\u3002");
+    }
+    console.log(JSON.stringify({ ok: true, preview: result.preview }, null, 2));
+    return;
+  }
+  fail2("UNKNOWN_COMMAND", "\u672A\u77E5\u6587\u6863\u547D\u4EE4\uFF1B\u8BF7\u8FD0\u884C folio help\u3002");
+};
+
 // apps/folio-cli/src/folio.ts
 var id = external_exports.string().min(1);
 var version2 = external_exports.number().int().positive();
@@ -19978,15 +20833,15 @@ var configDirectory = process.env.FOLIO_CONFIG_DIR ?? path.join(homedir(), ".con
 var configPath = path.join(configDirectory, "config.json");
 var origin = process.env.FOLIO_ORIGIN || (() => {
   try {
-    return JSON.parse(readFileSync(configPath, "utf8")).origin;
+    return JSON.parse(readFileSync2(configPath, "utf8")).origin;
   } catch {
-    return "http://127.0.0.1:4180";
+    return "https://resume.puppytodo.ai";
   }
 })();
 var loadConfig = () => {
   let source;
   try {
-    source = readFileSync(configPath, "utf8");
+    source = readFileSync2(configPath, "utf8");
   } catch (error62) {
     if (error62.code !== "ENOENT") throw error62;
     return { origin };
@@ -20129,7 +20984,7 @@ var request = async (pathname, options = {}) => {
   const result = body;
   if (!response.ok || !result.ok) {
     const retryAfter = response.headers.get("retry-after");
-    const details = result.error?.details ?? (retryAfter !== null ? { retryAfterSeconds: Number(retryAfter) || retryAfter } : void 0);
+    const details = result.error?.details ?? (result.error?.currentVersion !== void 0 ? { currentVersion: result.error.currentVersion } : retryAfter !== null ? { retryAfterSeconds: Number(retryAfter) || retryAfter } : void 0);
     const error62 = new Error(result.error?.message ?? `HTTP ${response.status}`);
     Object.assign(error62, { code: result.error?.code, status: response.status, details });
     throw error62;
@@ -20174,7 +21029,7 @@ var readPayload = async () => {
   if (!option("--file")) return await readStdin();
   let text;
   try {
-    text = readFileSync(String(option("--file")), "utf8");
+    text = readFileSync2(String(option("--file")), "utf8");
   } catch {
     return fail("INPUT_FILE_ERROR", "\u65E0\u6CD5\u8BFB\u53D6\u6240\u9009JSON\u6587\u4EF6\uFF1B--file\u76F8\u5BF9\u8C03\u7528\u65B9cwd\uFF0C\u672A\u53D1\u9001\u4E1A\u52A1\u8BF7\u6C42\u3002");
   }
@@ -20213,7 +21068,8 @@ var commandSpecs = [
   ["brief update", "Record goal/constraints/questions; never enters the document", "--file", "resume.brief.update"],
   ["target get", "Read target role, company, source URL and full JD context", "", "resume.target.get"],
   ["target update", "Save target role, company, source URL or JD; never enters the exported resume", "--role --company --source --jd --jd-file --version --file", "resume.target.update"],
-  ["proposal decisions", "Accepted/rejected batches with the human's stated reason", "", "resume.decisions"]
+  ["proposal decisions", "Accepted/rejected batches with the human's stated reason", "", "resume.decisions"],
+  ...DOC_COMMAND_SPECS
 ];
 var printHelp = () => {
   const usage = {
@@ -20241,7 +21097,8 @@ var printHelp = () => {
     "brief update": "[--file <brief.json>] # or stdin",
     "target get": "<resumeId>",
     "target update": "[<resumeId>] [--role <role>] [--company <company>] [--source <url>] [--jd <text>|--jd-file <jd.txt>] [--version <latestVersion>] [--file <target.json>]",
-    "proposal decisions": "<resumeId>"
+    "proposal decisions": "<resumeId>",
+    ...DOC_USAGE
   };
   const commands = commandSpecs.map(([command, description, flags, target]) => ({
     command: `folio ${command}`,
@@ -20281,6 +21138,10 @@ Default interactive login may stream events; use --no-wait for one JSON result.`
   }
 };
 var checkArguments = () => {
+  if (args[0] === DOC_GROUP) {
+    checkDocArguments(args, option, fail);
+    return;
+  }
   const key = args[0] === "doctor" ? "doctor" : args.slice(0, 2).join(" ");
   const spec = commandSpecs.find(([command]) => command === key);
   if (!spec) return fail("UNKNOWN_COMMAND", "\u672A\u77E5\u547D\u4EE4\uFF1B\u8BF7\u8FD0\u884C folio help \u6216 folio help --json\u3002");
@@ -20483,7 +21344,9 @@ async function main() {
           "proposal:read",
           "proposal:submit",
           "history:read",
-          "brief:write"
+          "brief:write",
+          "document:read",
+          "document:propose"
         ]
       }
     });
@@ -20850,7 +21713,7 @@ async function main() {
     const jdFile = option("--jd-file");
     if (jdFile !== void 0) {
       try {
-        jdValue = readFileSync(String(jdFile), "utf8");
+        jdValue = readFileSync2(String(jdFile), "utf8");
       } catch {
         fail("INPUT_FILE_ERROR", "\u65E0\u6CD5\u8BFB\u53D6 --jd-file \u6307\u5B9A\u7684\u6587\u4EF6\uFF1B--jd-file\u76F8\u5BF9\u8C03\u7528\u65B9cwd\uFF0C\u672A\u53D1\u9001\u4E1A\u52A1\u8BF7\u6C42\u3002");
       }
@@ -20865,6 +21728,18 @@ async function main() {
     };
     validateInput("resume.target.update", payload);
     await action("resume.target.update", payload);
+    return;
+  }
+  if (group === DOC_GROUP) {
+    await runDocCommand({
+      args,
+      command,
+      option,
+      fail,
+      requireToken,
+      request,
+      readPayload
+    });
     return;
   }
   fail("UNKNOWN_COMMAND", "\u672A\u77E5\u547D\u4EE4\uFF1B\u8BF7\u8FD0\u884C folio help\u3002");

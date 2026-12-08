@@ -1,19 +1,21 @@
-# Folio Resume Workbench — Agent Skill
+# Folio Workbench — Agent Skill
 
-把 [Folio 简历工作台](https://resume.puppytodo.ai) 的能力交给**你自己的 Agent**：
-读取已保存的简历版本、创建/复制草稿、诊断排版、归档/恢复，并把整批修改提交为
-**Proposal 供人审**。
+把 [Folio 工作台](https://resume.puppytodo.ai) 的能力交给**你自己的 Agent**：
+同时支持 **简历协作**（读取版本、创建/复制草稿、16 套模板排版诊断、归档/恢复、Proposal 人审）与 **长文档协作**（8 套内置写作模板、防爆 Token 渐进读取、划词批注响应、乐观锁提案与手机端短期 H5 预览）。
+
+Skill 也可以直接作为**产品第一入口**：哪怕你还没有注册 Folio 账号，装好 Skill 后由你的 Agent 发起配对链接，在浏览器里一站式完成 **注册 / 登录 → 授权绑定**（支持 Google 快捷登录或谷歌邮箱 / QQ 邮箱验证码），无需手抄 Token。
 
 Folio 产品内部没有任何 AI。这个仓库只提供「Agent 与 Folio 通信」的 Skill 与
-命令行客户端：所有智能来自你选择的 Agent，所有高风险动作仍由人确认。
+命令行客户端：所有智能来自你选择的 Agent，所有高风险动作（接受/拒绝提案、删除、导出 PDF / Markdown `.md` / Word `.docx`、外发分享）仍由人确认。
 
 ## 仓库内容
 
 | 路径 | 说明 |
 |---|---|
-| `SKILL.md` | Skill 主文件（Agent 从这里开始读，渐进式披露入口） |
-| `START-HERE.md` | 安装与最短上手说明 |
-| `references/tasks.md` | 读取/创建/复制/归档/目标岗位 JD/Proposal 工作流 |
+| `SKILL.md` | Skill 主文件（Agent 从这里开始读，含新用户安装/注册/登录/绑定引导与渐进式披露入口） |
+| `START-HERE.md` | 安装与最短上手指令（默认直连 `https://resume.puppytodo.ai`） |
+| `references/documents.md` | 长文档协作规范（`doc templates/list/outline/get/propose/preview`、划词批注、H5 预览、GFM 表格与 `.md`/`.docx` 导出边界） |
+| `references/tasks.md` | 简历读取/创建/复制/归档/目标岗位 JD/Proposal 工作流 |
 | `references/complete-resume.md` | 整篇重写与合成头像的边界 |
 | `references/playbook-and-pitfalls.md` | 黄金工作流、单页容量表、排版与授权排障手册 |
 | `references/writing-craft.md` | 简历内容打磨方法论（三层改法、零虚构量化挖掘、JD 匹配闭环） |
@@ -21,7 +23,7 @@ Folio 产品内部没有任何 AI。这个仓库只提供「Agent 与 Folio 通�
 | `references/opportunities.md` | 外部授权岗位搜寻与版本绑定机会记录 JSON 契约（不自动投递或写回） |
 | `COMPLETE-RESUME-TASK.md` | 虚构样例任务卡（仅演示） |
 | `folio` | 启动包装器（解析 Node 与 CLI，不自动安装任何软件） |
-| `bin/folio.mjs` | 已构建的 Folio CLI（随仓库分发，无需本地源码） |
+| `bin/folio.mjs` | 已构建的 Folio CLI（随仓库分发，默认连接 `https://resume.puppytodo.ai`，无需本地源码） |
 
 ## 要求
 
@@ -47,16 +49,20 @@ chmod +x "$DEST/folio"
 
 不推荐 `curl | sh` 一类的管道安装；安装与更新都应由人确认。
 
-## 首次连接
+## 首次连接（含未注册新用户）
+
+CLI 默认直连官方线上工作台 `https://resume.puppytodo.ai`，无需额外设置 `FOLIO_ORIGIN`：
 
 ```bash
-export FOLIO_ORIGIN="https://resume.puppytodo.ai"
-./folio doctor                 # 服务是否可达、契约版本是否匹配
-./folio auth status            # 当前 profile 与已连接账号
-./folio auth login --name "my-agent" --email "you@example.com" --no-wait
+./folio doctor                                 # 服务是否可达、契约版本是否匹配
+./folio auth status                            # 当前 profile 与已连接账号
+./folio auth login --name "my-agent" --no-wait # 老用户也可附带 --email "you@example.com"
 ```
 
-`auth login` 会返回一个 `verificationUri`：**在浏览器中核对账号与权限并确认**，
+`auth login` 会返回一个可点击的 `verificationUri`：
+- **未注册新用户**：点开链接后可直接点 **「使用 Google 账号快捷登录」** 一键注册并进入授权页，或点 **「创建账号」** 输入 **谷歌邮箱或 QQ 邮箱**收取 6 位验证码完成注册，完成后自动跳回授权页；
+- **已有账号用户**：登录（已登录会直达授权页）后核对账号与权限点 **「确认授权」**。
+
 确认后再运行：
 
 ```bash

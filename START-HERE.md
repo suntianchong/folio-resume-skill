@@ -1,9 +1,9 @@
 ---
-event_date: "2026-11-08"
-recorded_at: "2026-11-08 22:51:48"
+event_date: "2026-12-08"
+recorded_at: "2026-12-08 13:10:00"
 domain: "interview"
 type: "component"
-client: "codex"
+client: "antigravity"
 author: "agent"
 agent_role: "cli_skill_auditor"
 status: "active"
@@ -12,10 +12,15 @@ superseded_by: null
 
 # Install / start
 
-## Public install source
+Folio 官方线上工作台：**https://resume.puppytodo.ai**
 
-Users can clone the standalone Skill repository (it ships the built CLI, so no
-local Folio checkout is needed):
+Skill 可以直接作为产品入口使用：即使你**还没有注册 Folio 账号**，装好 Skill 后由你的外部 Agent 发起配对链接，在浏览器里即可一站式完成 **注册 / 登录 → 授权绑定**（支持 **Google 快捷登录** 或 **谷歌邮箱 / QQ 邮箱验证码**），无需手抄 Token。
+
+## 1. Install Skill (Public standalone package)
+
+Clone the standalone Skill repository into your Agent's skills directory (ships
+the built `bin/folio.mjs`, defaults to `https://resume.puppytodo.ai`, requires
+Node 24+, no Folio source checkout or `npm install` needed):
 
 ```bash
 DEST="${CODEX_HOME:-$HOME/.codex}/skills/folio-resume-workbench"  # use that Agent's real skills dir
@@ -23,12 +28,29 @@ git clone https://github.com/suntianchong/folio-resume-skill "$DEST"
 chmod +x "$DEST/folio"
 ```
 
-No global install is required: give your Agent the absolute
-`<FOLIO_PROJECT_ROOT>/apps/folio-cli/skill/SKILL.md` path, or use Folio's
-“账户 → 外部 Agent 配置” current handoff message. Read the Skill, not every
-reference. Requires Node 24+, built CLI and a user-started Folio service.
+## 2. Shortest onboarding message (New or Returning User ➔ https://resume.puppytodo.ai)
 
-## Optional copy into an Agent skill directory
+```text
+请读取并严格遵守 Folio Skill：https://github.com/suntianchong/folio-resume-skill
+若尚未安装，先经我同意再 clone 到你的 skills 目录并 chmod +x folio（自带 bin/folio.mjs，默认连接官方线上工作台 https://resume.puppytodo.ai ，无需源码或 npm 安装）。
+先运行 doctor 和 auth status；如未绑定（即使我还没有注册账号），请直接运行 auth login --no-wait 给我可点击的 verificationUri，
+引导我在浏览器用 Google 快捷登录或谷歌邮箱 / QQ 邮箱验证码完成注册/登录并点击「确认授权」（不要索要 Token 或代批准）。
+我回复确认后，请运行 auth complete --no-wait 和 auth status 核对账号；先不要擅自修改任何简历或文档。
+```
+
+## Local / Self-hosted instance (Optional)
+
+Only if you are connecting to a local development or private self-hosted Folio
+server instead of `https://resume.puppytodo.ai`, provide your custom
+`FOLIO_ORIGIN` and an isolated `FOLIO_CONFIG_DIR`:
+
+```text
+FOLIO_ORIGIN=<the API address shown by my Folio>
+FOLIO_CONFIG_DIR=<separate absolute profile directory for this client/environment>
+预期账号：<my confirmed Folio email>（可选；新用户尚未注册时可不填）
+```
+
+## Optional copy from a local Folio source checkout
 
 **Only after user authorizes installation.** Choose that Agent's actual skill
 directory (Codex example: `${CODEX_HOME:-$HOME/.codex}/skills`). Do not replace an
@@ -44,34 +66,14 @@ cp -R "$FOLIO_PROJECT_ROOT/apps/folio-cli/skill" "$DEST"
 chmod +x "$DEST/folio"
 ```
 
-Supply `FOLIO_PROJECT_ROOT` to **each terminal invocation / Agent environment**;
-a one-off shell export is not guaranteed to persist in another tool or chat.
-Alternatively set `FOLIO_CLI_BIN="/absolute/path/to/already/installed/folio"`
-(actual CLI, not another Skill wrapper); PATH-installed `folio` is also found.
-The wrapper never assumes a copied directory's parents are Folio and never
-changes caller cwd. `FOLIO_NODE` can select an executable Node 24+ path.
-It does not auto-build; maintainer command if needed:
-`node apps/folio-cli/scripts/build.mjs` from the Folio project.
-
-## Shortest connection message
-
-```text
-请读取并严格遵守 Folio Skill：https://github.com/suntianchong/folio-resume-skill
-若这台电脑上还没有 Skill，先经我同意再 clone 该仓库到你的 skills 目录，
-chmod +x folio；仓库自带 bin/folio.mjs，不需要 Folio 源码或 npm 安装。
-FOLIO_ORIGIN=<the API address shown by my Folio>
-FOLIO_CONFIG_DIR=<separate absolute profile directory for this client/environment>
-预期账号：<my confirmed Folio email>。
-先doctor/auth status；未连接则auth login --email该邮箱 --no-wait，
-给我verificationUri后停在人工批准处，不要索要Token或代批准。
-我确认后再auth complete --no-wait并核对身份。先不要创建或修改简历。
-```
+Supply `FOLIO_PROJECT_ROOT` to **each terminal invocation / Agent environment**
+only when running from a source checkout without `bin/folio.mjs`. Alternatively
+set `FOLIO_CLI_BIN="/absolute/path/to/already/installed/folio"`; PATH-installed
+`folio` is also found. `FOLIO_NODE` can select an executable Node 24+ path.
 
 `FOLIO_ORIGIN` may be omitted for an already-configured profile; wrapper honors
 its saved origin. Don't reuse a profile across services/accounts; mismatch fails
 without sending/storing that profile's old token in the new service. `--replace`
 only with user's explicit credential-replacement approval.
 
-Then give the user-selected resume ID and task. Full fictional rewrite/portrait
-card remains at [COMPLETE-RESUME-TASK.md](COMPLETE-RESUME-TASK.md). The Agent
-submits pending batches, while **you** preview and accept/reject/export in Folio.
+After binding, choose **简历（Resumes）** or **文档（Documents）** (`doc templates/list/outline/get/propose/preview`). The Agent submits pending proposals, while **you** preview, accept/reject, and export (`.pdf` / `.md` / `.docx`) in Folio.

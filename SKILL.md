@@ -1,12 +1,12 @@
 ---
 name: folio-resume-workbench
-description: Use the user's Folio CLI to read saved resumes/history, create or copy independent drafts, diagnose layout, archive/restore on request, and submit whole-batch proposals for human review. Use for Folio resume tasks and pairing; never accept/reject, delete, export or share.
+description: Connect to Folio (https://resume.puppytodo.ai) via MCP or the bundled Folio CLI to guide first-time users through registration, login and device binding, then collaborate on resumes and long-form Markdown documents via progressive reads, built-in templates, layout diagnostics and optimistic-locked proposals for human review. Never accept/reject, delete, export (.pdf/.md/.docx) or share on the user's behalf.
 metadata:
-  event_date: "2026-11-08"
-  recorded_at: "2026-11-21 05:09:43"
+  event_date: "2026-12-08"
+  recorded_at: "2026-12-08 13:10:00"
   domain: "interview"
   type: "component"
-  client: "codex"
+  client: "antigravity"
   author: "agent"
   agent_role: "cli_skill_auditor"
   status: "active"
@@ -20,6 +20,14 @@ actions, not SQLite, browser DOM/storage, source files or original attachments.
 
 ## Tool and connection
 
+### Dual-channel routing (MCP Apps first, CLI fallback)
+
+- **If Folio MCP tools are already mounted in this host** (`list_resumes`, `get_resume`, `create_proposal`, `preview_proposal`):
+  1. Always use Folio MCP tools for reading resumes, submitting proposals, and previewing proposals — **`create_proposal` and `preview_proposal` are bound directly to `ui://folio/proposal-card.html`** so MCP Apps-capable hosts immediately render the interactive Before/After Diff + Default Resume Preview card in one step.
+  2. Never paste the full resume body into chat after calling `create_proposal` or `preview_proposal`; keep your reply to 2–4 concise bullet points summarizing key edits and guide the user to confirm or open the workbench from the card.
+  3. If the host supports configuring remote `mcpServers` and Folio MCP is not yet attached, you may suggest connecting `https://resume.puppytodo.ai/mcp` (standard MCP OAuth 2.1 one-click login; or `https://resume.puppytodo.ai/mcp/pair` for hosts without OAuth) with zero manual token copying.
+- **If no Folio MCP server is attached**, continue using the `folio` CLI flow below seamlessly.
+
 `SKILL_DIR` is the directory containing this file. Invoke `"$SKILL_DIR/folio"`;
 caller cwd need not be the project. Node 24+ is required.
 When installed from the standalone public Skill repository (`folio-resume-skill`),
@@ -31,18 +39,41 @@ directory or `FOLIO_CLI_BIN` to an already installed CLI's absolute path.
 No automatic software installation or builds.
 Installation and the shortest handoff message: [START-HERE.md](START-HERE.md).
 
-1. Run `doctor`, then `auth status`; verify returned origin and account against
-   the user's intended environment/email. An offline/old server is a maintainer
-   stop, not permission to start services or modify payloads.
-2. Only if not connected, use the single resumable pairing flow:
-   `auth login --name "<client>" --email "<user-confirmed email>" --no-wait`.
-3. Send the returned `verificationUri` to the user **as a clickable link**, and
-   open it in a browser yourself when one is available (`open`/`xdg-open`/`start`).
-   Say: **“请在 Folio 核对账号与权限并确认；不要发送 Token。确认后告诉我继续。”**
+### Product entry & first-time onboarding (Install ➔ Registration ➔ Login ➔ Binding)
+
+- **Default official hosted entry**: `https://resume.puppytodo.ai` (both CLI and
+  MCP default to this production origin — never probe `http://127.0.0.1:4180`
+  unless the user explicitly asks for a local dev server).
+- **If the user has not installed this Skill yet** (e.g. they pasted the repo URL
+  or asked how to set up Folio): ask for their approval first, then guide or run
+  a one-step install from `https://github.com/suntianchong/folio-resume-skill`
+  (`git clone https://github.com/suntianchong/folio-resume-skill "<skills-dir>/folio-resume-workbench" && chmod +x "<skills-dir>/folio-resume-workbench/folio"`).
+  It ships `bin/folio.mjs` (Node 24+ only; no Folio source checkout or `npm install`
+  needed). Never run `curl|sh` or overwrite an existing Skill without approval.
+
+1. Run `doctor`, then `auth status` (CLI defaults to `https://resume.puppytodo.ai`
+   when `FOLIO_ORIGIN` is unset and no profile exists); verify returned origin and
+   account against the user's intended environment/email. An offline/old server is
+   a maintainer stop, not permission to start services or modify payloads.
+2. If not connected yet, use the single resumable pairing flow — it guides
+   **brand-new users (no account yet) and returning users alike** in one link:
+   - If the user already confirmed their Folio email:
+     `auth login --name "<client>" --email "<user-confirmed email>" --no-wait`
+   - If the user is **brand-new / has not registered yet / prefers Google
+     sign-in**: omit `--email` and run
+     `auth login --name "<client>" --no-wait` so they can register and bind in
+     one flow without being blocked upfront.
+3. Send the returned `verificationUri` (`https://resume.puppytodo.ai/pair?code=...`)
+   to the user **as a clickable link**, and open it in a browser yourself when
+   one is available (`open`/`xdg-open`/`start`). Give clear one-shot guidance:
+   - **还没有 Folio 账号（首次注册并绑定）**：点开链接后，可直接点 **「使用 Google 账号快捷登录」** 一键完成注册并进入授权页；或点下方 **「创建账号」**，输入你的 **谷歌邮箱或 QQ 邮箱**（亦支持其他常用邮箱，如 1 分钟内未收到 6 位验证码请查垃圾箱）验证注册，完成后会自动跳回授权页。
+   - **已有 Folio 账号（直接登录绑定）**：点开链接登录（如浏览器已登录将直达授权页）。
+   - 最后说：**“请在 Folio 核对账号与权限后点击「确认授权」；不要发送 Token。确认后回复我继续。”**
    If no browser can be opened, give the link and wait — never retry pairing in a
-   loop or approve on the user's behalf. A signed-out user signs in first and is
-   returned to the approval screen.
-   Stop until the human approves. Then `auth complete --no-wait`, `auth status`.
+   loop or approve on the user's behalf. Stop until the human approves. Then run
+   `auth complete --no-wait`, `auth status`, confirm the bound account email and
+   workbench link (`https://resume.puppytodo.ai`), and ask whether they want to
+   start with **简历（Resumes）** or **文档（Documents）**.
    `awaiting_browser_approval` still means STOP, not success. Never approve via
    API/UI for a real user. `--no-wait` produces one JSON result per call.
 4. On account/profile mismatch, stop. Use a separately authorized
@@ -76,6 +107,7 @@ Installation and the shortest handoff message: [START-HERE.md](START-HERE.md).
   role track (PM/FDE, Eng, Data, Ops, Marketing, Sales, Design, Finance, Audit,
   Legal, HR, Consulting), read
   [references/industry-and-role-patterns.md](references/industry-and-role-patterns.md).
+- For long-form document collaboration (`doc templates/list/outline/get/propose/preview`, open text-selection annotations, optimistic locking, mobile H5 preview links, and Markdown/Word export boundaries), read [references/documents.md](references/documents.md).
 
 ## Invariants
 
