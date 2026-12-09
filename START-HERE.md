@@ -1,11 +1,11 @@
 ---
-event_date: "2026-12-08"
-recorded_at: "2026-12-08 13:10:00"
+event_date: "2026-12-09"
+recorded_at: "2026-12-09 14:20:00"
 domain: "interview"
 type: "component"
 client: "antigravity"
 author: "agent"
-agent_role: "cli_skill_auditor"
+agent_role: "cli_skill_guide"
 status: "active"
 superseded_by: null
 ---
@@ -14,7 +14,7 @@ superseded_by: null
 
 Folio 官方线上工作台：**https://resume.puppytodo.ai**
 
-Skill 可以直接作为产品入口使用：即使你**还没有注册 Folio 账号**，装好 Skill 后由你的外部 Agent 发起配对链接，在浏览器里即可一站式完成 **注册 / 登录 → 授权绑定**（支持 **Google 快捷登录** 或 **谷歌邮箱 / QQ 邮箱验证码**），无需手抄 Token。
+Skill 可以直接作为产品入口使用：即使你**还没有注册 Folio 账号**，装好 Skill 后由你的外部 Agent（豆包 / 千问 / Claude Code / Codex 等）发你一条专属链接，在浏览器里**一步完成注册 / 登录并自动绑定**（支持 **Google 一键登录** 或 **QQ / 谷歌邮箱 6 位验证码**），回到对话直接就能用，无需手抄 Token，也不用跑额外确认命令。
 
 ## 1. Install Skill (Public standalone package)
 
@@ -28,14 +28,16 @@ git clone https://github.com/suntianchong/folio-resume-skill "$DEST"
 chmod +x "$DEST/folio"
 ```
 
-## 2. Shortest onboarding message (New or Returning User ➔ https://resume.puppytodo.ai)
+## 2. Shortest onboarding message (Copy-paste to Doubao or any Agent)
+
+把下面这一段话原样发给豆包或你的 AI 助手即可（新老用户通用，全程说人话、自动一步建号绑定并弹出 1–4 快捷菜单）：
 
 ```text
-请读取并严格遵守 Folio Skill：https://github.com/suntianchong/folio-resume-skill
-若尚未安装，先经我同意再 clone 到你的 skills 目录并 chmod +x folio（自带 bin/folio.mjs，默认连接官方线上工作台 https://resume.puppytodo.ai ，无需源码或 npm 安装）。
-先运行 doctor 和 auth status；如未绑定（即使我还没有注册账号），请直接运行 auth login --no-wait 给我可点击的 verificationUri，
-引导我在浏览器用 Google 快捷登录或谷歌邮箱 / QQ 邮箱验证码完成注册/登录并点击「确认授权」（不要索要 Token 或代批准）。
-我回复确认后，请运行 auth complete --no-wait 和 auth status 核对账号；先不要擅自修改任何简历或文档。
+请帮我接入 Folio 简历与文档工作台（Skill 仓库：https://github.com/suntianchong/folio-resume-skill ，官方工作台 https://resume.puppytodo.ai ）。
+请先严格阅读它的 SKILL.md 和 references/beginner-guide.md：
+1. 如果还没安装这个 Skill，先问过我同意再帮我安装好；
+2. 装好后直接给我一条一步到位的登录绑定链接（就算我还没注册过，点开用 Google 一键登录或 QQ/谷歌邮箱验证码就能自动建号并绑好）；
+3. 全程用自然人话跟我交流，不要让我手抄 Token 或输入命令；我点完链接回来跟你说“好了”之后，直接帮我看看工作台现状并给我 1–4 快捷菜单带我上手，在没问过我之前不要擅自改动原稿。
 ```
 
 ## Local / Self-hosted instance (Optional)

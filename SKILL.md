@@ -2,13 +2,13 @@
 name: folio-resume-workbench
 description: Connect to Folio (https://resume.puppytodo.ai) via MCP or the bundled Folio CLI to guide first-time users through registration, login and device binding, then collaborate on resumes and long-form Markdown documents via progressive reads, built-in templates, layout diagnostics and optimistic-locked proposals for human review. Never accept/reject, delete, export (.pdf/.md/.docx) or share on the user's behalf.
 metadata:
-  event_date: "2026-12-08"
-  recorded_at: "2026-12-08 13:10:00"
+  event_date: "2026-12-09"
+  recorded_at: "2026-12-09 14:20:00"
   domain: "interview"
   type: "component"
   client: "antigravity"
   author: "agent"
-  agent_role: "cli_skill_auditor"
+  agent_role: "cli_skill_guide"
   status: "active"
   superseded_by: null
 ---
@@ -55,33 +55,37 @@ Installation and the shortest handoff message: [START-HERE.md](START-HERE.md).
    when `FOLIO_ORIGIN` is unset and no profile exists); verify returned origin and
    account against the user's intended environment/email. An offline/old server is
    a maintainer stop, not permission to start services or modify payloads.
-2. If not connected yet, use the single resumable pairing flow — it guides
-   **brand-new users (no account yet) and returning users alike** in one link:
+2. If not connected yet, run `auth login --no-wait` **immediately** — one
+   resumable link handles **new users (auto-register + auto-bind in one step)**
+   and returning users alike (never ask the user to open the homepage and
+   register separately first):
    - If the user already confirmed their Folio email:
      `auth login --name "<client>" --email "<user-confirmed email>" --no-wait`
    - If the user is **brand-new / has not registered yet / prefers Google
      sign-in**: omit `--email` and run
-     `auth login --name "<client>" --no-wait` so they can register and bind in
-     one flow without being blocked upfront.
-3. Send the returned `verificationUri` (`https://resume.puppytodo.ai/pair?code=...`)
-   to the user **as a clickable link**, and open it in a browser yourself when
-   one is available (`open`/`xdg-open`/`start`). Give clear one-shot guidance:
-   - **还没有 Folio 账号（首次注册并绑定）**：点开链接后，可直接点 **「使用 Google 账号快捷登录」** 一键完成注册并进入授权页；或点下方 **「创建账号」**，输入你的 **谷歌邮箱或 QQ 邮箱**（亦支持其他常用邮箱，如 1 分钟内未收到 6 位验证码请查垃圾箱）验证注册，完成后会自动跳回授权页。
-   - **已有 Folio 账号（直接登录绑定）**：点开链接登录（如浏览器已登录将直达授权页）。
-   - 最后说：**“请在 Folio 核对账号与权限后点击「确认授权」；不要发送 Token。确认后回复我继续。”**
-   If no browser can be opened, give the link and wait — never retry pairing in a
-   loop or approve on the user's behalf. Stop until the human approves. Then run
-   `auth complete --no-wait`, `auth status`, confirm the bound account email and
-   workbench link (`https://resume.puppytodo.ai`), and ask whether they want to
-   start with **简历（Resumes）** or **文档（Documents）**.
-   `awaiting_browser_approval` still means STOP, not success. Never approve via
-   API/UI for a real user. `--no-wait` produces one JSON result per call.
+     `auth login --name "<client>" --no-wait`.
+3. Send ONLY the returned `verificationUri` (`https://resume.puppytodo.ai/pair?code=...`)
+   as a clickable link (and open it locally when a browser is available) with
+   plain human guidance — zero jargon (`CLI`/`Token`/`auth complete`):
+   - 点开链接，选 **Google 一键登录** 或输入 **QQ / 谷歌邮箱收 6 位验证码**（未注册会自动建号并同步绑好；已有账号登录后确认授权即可）；
+   - 完成后直接回到这里发消息说想做什么（不用管任何命令，不要发送 Token）；
+   - 我只会读取并提交待确认修改建议，是否采纳和导出都在你手里。
+   Stop and wait until the human finishes — never retry in a loop or approve on
+   the user's behalf. Once they reply, run `resume list` + `doc list` (or
+   `auth status`): **the CLI auto-activates the approved pairing silently on the
+   very first command** (`auth complete --no-wait` remains an optional fallback).
+   If `AWAITING_BROWSER_APPROVAL` returns, stop and gently re-share the link.
+   Once connected, report their workspace state and offer the 1–4 quick-start
+   menu from [references/beginner-guide.md](references/beginner-guide.md).
 4. On account/profile mismatch, stop. Use a separately authorized
    `FOLIO_CONFIG_DIR`; do not logout/replace old credentials without consent.
    Browser login and CLI identity are independent.
 
 ## Discover only what this task needs
 
+- For guiding first-time, Doubao/mobile chat, or non-technical users (zero-jargon
+  copy, 1-step link script, 1–4 quick-start menu, and warm fallbacks), read
+  [references/beginner-guide.md](references/beginner-guide.md).
 - For "看看我的机会" / current market opportunities and a version-bound job table,
   read [references/opportunities.md](references/opportunities.md). External
   authorized search only; no score/application or automatic Folio report saving.

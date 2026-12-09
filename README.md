@@ -3,7 +3,7 @@
 把 [Folio 工作台](https://resume.puppytodo.ai) 的能力交给**你自己的 Agent**：
 同时支持 **简历协作**（读取版本、创建/复制草稿、16 套模板排版诊断、归档/恢复、Proposal 人审）与 **长文档协作**（8 套内置写作模板、防爆 Token 渐进读取、划词批注响应、乐观锁提案与手机端短期 H5 预览）。
 
-Skill 也可以直接作为**产品第一入口**：哪怕你还没有注册 Folio 账号，装好 Skill 后由你的 Agent 发起配对链接，在浏览器里一站式完成 **注册 / 登录 → 授权绑定**（支持 Google 快捷登录或谷歌邮箱 / QQ 邮箱验证码），无需手抄 Token。
+Skill 也可以直接作为**产品第一入口**：哪怕你还没有注册 Folio 账号，装好 Skill 后由你的 Agent（豆包 / 千问 / Claude Code / Codex 等）发你一条专属链接，在浏览器里**一步完成注册 / 登录并自动绑定**（支持 Google 一键登录或 QQ / 谷歌邮箱 6 位验证码），回到对话直接下需求即可激活使用，无需手抄 Token，也不用再跑二次配对或手动确认命令。
 
 Folio 产品内部没有任何 AI。这个仓库只提供「Agent 与 Folio 通信」的 Skill 与
 命令行客户端：所有智能来自你选择的 Agent，所有高风险动作（接受/拒绝提案、删除、导出 PDF / Markdown `.md` / Word `.docx`、外发分享）仍由人确认。
@@ -13,7 +13,8 @@ Folio 产品内部没有任何 AI。这个仓库只提供「Agent 与 Folio 通�
 | 路径 | 说明 |
 |---|---|
 | `SKILL.md` | Skill 主文件（Agent 从这里开始读，含新用户安装/注册/登录/绑定引导与渐进式披露入口） |
-| `START-HERE.md` | 安装与最短上手指令（默认直连 `https://resume.puppytodo.ai`） |
+| `START-HERE.md` | 安装与最短上手指令（含发给豆包的一句话指令，默认直连 `https://resume.puppytodo.ai`） |
+| `references/beginner-guide.md` | 豆包 / 小白对话引导规范（零黑话、1 链接自动建号绑定、1–4 编号快捷菜单、提案回复模板与温和兜底） |
 | `references/documents.md` | 长文档协作规范（`doc templates/list/outline/get/propose/preview`、划词批注、H5 预览、GFM 表格与 `.md`/`.docx` 导出边界） |
 | `references/tasks.md` | 简历读取/创建/复制/归档/目标岗位 JD/Proposal 工作流 |
 | `references/complete-resume.md` | 整篇重写与合成头像的边界 |
@@ -59,16 +60,11 @@ CLI 默认直连官方线上工作台 `https://resume.puppytodo.ai`，无需额�
 ./folio auth login --name "my-agent" --no-wait # 老用户也可附带 --email "you@example.com"
 ```
 
-`auth login` 会返回一个可点击的 `verificationUri`：
-- **未注册新用户**：点开链接后可直接点 **「使用 Google 账号快捷登录」** 一键注册并进入授权页，或点 **「创建账号」** 输入 **谷歌邮箱或 QQ 邮箱**收取 6 位验证码完成注册，完成后自动跳回授权页；
-- **已有账号用户**：登录（已登录会直达授权页）后核对账号与权限点 **「确认授权」**。
+`auth login` 会返回一个可点击的 `verificationUri`（30 分钟有效）：
+- **未登录 / 未注册新用户**：点开链接后默认勾选「完成后自动授权此 Agent 连接」，选 **「使用 Google 账号快捷登录并配对」** 或输入 **QQ / 谷歌邮箱收 6 位验证码**（未注册邮箱自动建号），验证通过瞬间同步完成注册/登录与配对；
+- **已登录老用户**：核对账号与权限后点击 **「确认授权」** 即可。
 
-确认后再运行：
-
-```bash
-./folio auth complete --no-wait
-./folio auth status
-```
+完成后直接回到 Agent 提需求（运行 `resume list` / `doc list` / `auth status` 等任意首条命令时 CLI 会自动静默换票激活，不再需要手动运行 `auth complete`；旧的 `./folio auth complete --no-wait` 依然兼容）。
 
 `awaiting_browser_approval` 表示仍在等待人工批准，不是成功。Token 不要发给
 任何 Agent 或聊天窗口。

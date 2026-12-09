@@ -20445,7 +20445,7 @@ var resolveProposeRequest = async (ctx) => {
   return { docId: resolvedDocId, body };
 };
 var runDocCommand = async (ctx) => {
-  const { args: args2, command, option: option2, fail: fail2, requireToken: requireToken2, request: request2 } = ctx;
+  const { args: args2, command, option: option2, fail: fail2, requireToken, request: request2 } = ctx;
   if (command === "templates") {
     const positionalId = args2[2] && !args2[2].startsWith("-") ? args2[2] : void 0;
     const input2 = validateWithSchema(
@@ -20521,7 +20521,7 @@ var runDocCommand = async (ctx) => {
       fail2
     );
     const query = input2.includeArchived ? "?includeArchived=1" : "";
-    const result = await request2(`/api/documents${query}`, { token: requireToken2() });
+    const result = await request2(`/api/documents${query}`, { token: requireToken() });
     if (!Array.isArray(result.documents)) {
       fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 documents \u5B57\u6BB5\u4E0D\u662F\u6570\u7EC4\u3002");
     }
@@ -20532,7 +20532,7 @@ var runDocCommand = async (ctx) => {
   if (command === "outline") {
     const { docId } = validateWithSchema(docIdInputSchema, { docId: args2[2] ?? "" }, fail2);
     const result = await request2(`/api/documents/${encodeURIComponent(docId)}/outline`, {
-      token: requireToken2()
+      token: requireToken()
     });
     if (!result.outline || typeof result.outline !== "object" || Array.isArray(result.outline)) {
       fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 outline \u5B57\u6BB5\u65E0\u6548\u3002");
@@ -20544,7 +20544,7 @@ var runDocCommand = async (ctx) => {
   if (command === "get") {
     const { docId } = validateWithSchema(docIdInputSchema, { docId: args2[2] ?? "" }, fail2);
     const result = await request2(`/api/documents/${encodeURIComponent(docId)}`, {
-      token: requireToken2()
+      token: requireToken()
     });
     if (!result.document || typeof result.document !== "object") {
       fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 document \u5B57\u6BB5\u65E0\u6548\u3002");
@@ -20567,7 +20567,7 @@ var runDocCommand = async (ctx) => {
     const { docId, body } = await resolveProposeRequest(ctx);
     const result = await request2(`/api/documents/${encodeURIComponent(docId)}/proposals`, {
       method: "POST",
-      token: requireToken2(),
+      token: requireToken(),
       body
     });
     if (!result.proposal || typeof result.proposal !== "object") {
@@ -20606,7 +20606,7 @@ var runDocCommand = async (ctx) => {
       `/api/documents/${encodeURIComponent(docId)}/proposals/${encodeURIComponent(proposalId)}/preview`,
       {
         method: "POST",
-        token: requireToken2()
+        token: requireToken()
       }
     );
     if (!result.preview || typeof result.preview !== "object") {
@@ -20991,23 +20991,126 @@ var request = async (pathname, options = {}) => {
   }
   return result;
 };
-var requireToken = () => {
+var readStoredToken = (config2) => {
+  const token = process.env.FOLIO_TOKEN || (config2.tokenStorage === "keychain" ? keychain.read() : null) || config2.token;
+  return token || null;
+};
+var clearPending = (config2) => {
+  try {
+    const current = config2 ?? loadConfig();
+    if (!current.pending) return;
+    const { pending: _pending, ...rest } = current;
+    saveConfig(rest);
+  } catch {
+  }
+};
+var persistToken = (token) => {
+  if (keychain.save(token)) {
+    saveConfig({ origin, tokenStorage: "keychain", keychainAccount });
+  } else {
+    saveConfig({
+      origin,
+      tokenStorage: "file",
+      token
+    });
+  }
+};
+var tryAutoExchangePending = async (pending) => {
+  assertProfileWritable();
+  try {
+    const exchange = await request("/api/device/exchange", {
+      method: "POST",
+      body: { deviceCode: pending.deviceCode }
+    });
+    const token = String(exchange.token);
+    const identity = await request("/api/agent/me", { token });
+    const expectedEmail = pending.expectedEmail === void 0 ? void 0 : normalizeEmail(pending.expectedEmail);
+    const actualEmailInput = identity.user?.email;
+    const actualEmail = actualEmailInput === void 0 ? void 0 : normalizeEmail(actualEmailInput);
+    if (expectedEmail && actualEmail !== expectedEmail) {
+      clearPending();
+      fail(
+        "ACCOUNT_MISMATCH",
+        "\u6D4F\u89C8\u5668\u6279\u51C6\u4E86\u975E\u76EE\u6807\u8D26\u53F7\uFF1B\u65B0\u4EE4\u724C\u672A\u4FDD\u5B58\uFF0C\u65E7\u8FDE\u63A5\u4FDD\u7559\u3002\u8BF7\u5728\u8BE5\u6D4F\u89C8\u5668\u8D26\u53F7\u64A4\u9500\u8BEF\u914D\u8FDE\u63A5\uFF0C\u518D\u91CD\u65B0\u914D\u5BF9\u3002",
+        { actualEmail, expectedEmail }
+      );
+    }
+    persistToken(token);
+    return { status: "connected", token, identity };
+  } catch (error62) {
+    const code = error62.code;
+    if (code === "DEVICE_PENDING") {
+      return { status: "pending", pending };
+    }
+    if (code === "DEVICE_CONSUMED") {
+      clearPending();
+      fail(
+        "DEVICE_CONSUMED",
+        "\u8BBE\u5907\u6388\u6743\u7801\u5DF2\u88AB\u6D88\u8D39\u4E14\u672C\u5730\u672A\u6301\u6709\u5BF9\u5E94\u65B0\u51ED\u8BC1\uFF1B\u5DF2\u6E05\u7406\u5931\u6548\u5F85\u914D\u5BF9\u8BB0\u5F55\uFF0C\u8BF7\u91CD\u65B0\u6267\u884C folio auth login --no-wait\u3002",
+        { nextCommand: "folio auth login --no-wait", origin, profile: configDirectory }
+      );
+    }
+    if (code === "DEVICE_EXPIRED" || code === "DEVICE_CODE_EXPIRED") {
+      clearPending();
+      fail(
+        code,
+        "\u914D\u5BF9\u5DF2\u8FC7\u671F\uFF1B\u5DF2\u6E05\u7406\u5931\u6548\u5F85\u914D\u5BF9\u8BB0\u5F55\uFF0C\u8BF7\u91CD\u65B0\u6267\u884C folio auth login --no-wait\u3002",
+        { nextCommand: "folio auth login --no-wait", origin, profile: configDirectory }
+      );
+    }
+    if (code === "DEVICE_DENIED") {
+      clearPending();
+      fail(
+        "DEVICE_DENIED",
+        "\u6D4F\u89C8\u5668\u5DF2\u62D2\u7EDD\u672C\u6B21\u8FDE\u63A5\u6388\u6743\uFF1B\u5DF2\u6E05\u7406\u5931\u6548\u5F85\u914D\u5BF9\u8BB0\u5F55\uFF0C\u8BF7\u91CD\u65B0\u6267\u884C folio auth login --no-wait\u3002",
+        { nextCommand: "folio auth login --no-wait", origin, profile: configDirectory }
+      );
+    }
+    throw error62;
+  }
+};
+var ensureToken = async () => {
   const config2 = loadConfig();
   assertProfileOrigin(config2);
-  const token = process.env.FOLIO_TOKEN || (config2.tokenStorage === "keychain" ? keychain.read() : null) || config2.token;
-  if (!token) fail("NOT_CONNECTED", "\u5C1A\u672A\u8FDE\u63A5\u3002\u8BF7\u5148\u8FD0\u884C folio auth login --no-wait\u3002");
-  return token;
+  const existing = readStoredToken(config2);
+  if (existing) return existing;
+  const pending = config2.pending;
+  if (pending && (pending.origin ?? config2.origin) === origin && Date.parse(pending.expiresAt) > Date.now()) {
+    const exchanged = await tryAutoExchangePending(pending);
+    if (exchanged.status === "connected") {
+      return exchanged.token;
+    }
+    fail(
+      "AWAITING_BROWSER_APPROVAL",
+      "\u5C1A\u672A\u5728\u6D4F\u89C8\u5668\u5B8C\u6210\u767B\u5F55\u6388\u6743\uFF0C\u8BF7\u5148\u70B9\u5F00\u94FE\u63A5\u5B8C\u6210\u767B\u5F55\u6CE8\u518C\uFF0C\u5B8C\u6210\u540E\u76F4\u63A5\u53D1\u6D88\u606F\u5373\u53EF\u7EE7\u7EED\u3002",
+      {
+        verificationUri: pending.verificationUri,
+        userCode: pending.userCode,
+        expiresAt: pending.expiresAt
+      }
+    );
+  }
+  if (pending && Date.parse(pending.expiresAt) <= Date.now()) {
+    clearPending(config2);
+    fail(
+      "DEVICE_EXPIRED",
+      "\u914D\u5BF9\u5DF2\u8FC7\u671F\uFF1B\u5DF2\u6E05\u7406\u5931\u6548\u5F85\u914D\u5BF9\u8BB0\u5F55\uFF0C\u8BF7\u91CD\u65B0\u6267\u884C folio auth login --no-wait\u3002",
+      { nextCommand: "folio auth login --no-wait", origin, profile: configDirectory }
+    );
+  }
+  return fail("NOT_CONNECTED", "\u5C1A\u672A\u8FDE\u63A5\u3002\u8BF7\u5148\u8FD0\u884C folio auth login --no-wait\u3002");
 };
 var action = async (name, input2) => {
   const validated = validateInput(name, input2);
-  const catalog = await request("/api/actions", { token: requireToken() });
+  const token = await ensureToken();
+  const catalog = await request("/api/actions", { token });
   if (!Array.isArray(catalog.actions)) fail("INVALID_RESPONSE", "\u670D\u52A1catalog\u4E0D\u662F\u52A8\u4F5C\u6570\u7EC4\u3002");
   if (!catalog.actions.some((entry2) => entry2.name === name)) {
     fail("ACTION_NOT_AUTHORIZED", "\u5F53\u524D\u8FDE\u63A5\u7684\u6388\u6743catalog\u4E0D\u5305\u542B\u6B64\u52A8\u4F5C\u3002\u8BF7\u4EBA\u6838\u5BF9\u8FDE\u63A5\u6743\u9650\u3002");
   }
   const response = await request(`/api/actions/${encodeURIComponent(name)}`, {
     method: "POST",
-    token: requireToken(),
+    token,
     body: validated
   });
   console.log(JSON.stringify(response.result, null, 2));
@@ -21256,7 +21359,7 @@ async function main() {
     return;
   }
   if (group === "action" && command === "catalog") {
-    const result = await request("/api/actions", { token: requireToken() });
+    const result = await request("/api/actions", { token: await ensureToken() });
     console.log(JSON.stringify({
       ok: true,
       origin,
@@ -21303,7 +21406,7 @@ async function main() {
     }
     if (command === "login" && (config2.tokenStorage || config2.token || process.env.FOLIO_TOKEN) && !args.includes("--replace")) {
       try {
-        const existing = await request("/api/agent/me", { token: requireToken() });
+        const existing = await request("/api/agent/me", { token: await ensureToken() });
         const actualEmailInput = existing.user?.email;
         const actualEmail = actualEmailInput === void 0 ? void 0 : normalizeEmail(actualEmailInput);
         if (!expectedEmail || actualEmail === expectedEmail) {
@@ -21454,25 +21557,68 @@ async function main() {
   if (group === "auth" && command === "status") {
     const config2 = loadConfig();
     assertProfileOrigin(config2);
-    if (!config2.tokenStorage && !config2.token && !process.env.FOLIO_TOKEN) {
-      const state = config2.pending ? Date.parse(config2.pending.expiresAt) <= Date.now() ? "pairing_expired" : "awaiting_browser_approval" : "not_connected";
-      console.log(JSON.stringify({
-        ok: true,
-        state,
-        origin,
-        profile: configDirectory,
-        pending: config2.pending ? {
-          verificationUri: config2.pending.verificationUri,
-          expiresAt: config2.pending.expiresAt,
-          expectedEmail: config2.pending.expectedEmail
-        } : void 0,
-        nextCommand: state === "awaiting_browser_approval" ? "folio auth complete --no-wait" : "folio auth login --no-wait"
-      }, null, 2));
-      return;
+    let token = readStoredToken(config2);
+    let identity;
+    if (!token) {
+      const pending = config2.pending;
+      if (pending && (pending.origin ?? config2.origin) === origin && Date.parse(pending.expiresAt) > Date.now()) {
+        try {
+          const exchanged = await tryAutoExchangePending(pending);
+          if (exchanged.status === "connected") {
+            token = exchanged.token;
+            identity = exchanged.identity;
+          } else {
+            console.log(JSON.stringify({
+              ok: true,
+              state: "awaiting_browser_approval",
+              origin,
+              profile: configDirectory,
+              pending: {
+                verificationUri: pending.verificationUri,
+                userCode: pending.userCode,
+                expiresAt: pending.expiresAt,
+                expectedEmail: pending.expectedEmail
+              },
+              nextCommand: "folio auth complete --no-wait"
+            }, null, 2));
+            return;
+          }
+        } catch (error62) {
+          const code = error62.code;
+          if (code === "ACCOUNT_MISMATCH") throw error62;
+          if (code === "DEVICE_EXPIRED" || code === "DEVICE_CODE_EXPIRED" || code === "DEVICE_DENIED" || code === "DEVICE_CONSUMED") {
+            console.log(JSON.stringify({
+              ok: true,
+              state: code === "DEVICE_DENIED" ? "pairing_denied" : "pairing_expired",
+              origin,
+              profile: configDirectory,
+              reason: code,
+              nextCommand: "folio auth login --no-wait"
+            }, null, 2));
+            return;
+          }
+          throw error62;
+        }
+      } else {
+        const state = pending ? "pairing_expired" : "not_connected";
+        console.log(JSON.stringify({
+          ok: true,
+          state,
+          origin,
+          profile: configDirectory,
+          pending: pending ? {
+            verificationUri: pending.verificationUri,
+            expiresAt: pending.expiresAt,
+            expectedEmail: pending.expectedEmail
+          } : void 0,
+          nextCommand: "folio auth login --no-wait"
+        }, null, 2));
+        return;
+      }
     }
-    const token = requireToken();
-    const [identity, catalog] = await Promise.all([
-      request("/api/agent/me", { token }),
+    const refreshedConfig = loadConfig();
+    const [resolvedIdentity, catalog] = await Promise.all([
+      identity ? Promise.resolve(identity) : request("/api/agent/me", { token }),
       request("/api/actions", { token })
     ]);
     console.log(
@@ -21482,12 +21628,12 @@ async function main() {
           state: "connected",
           origin,
           profile: configDirectory,
-          user: identity.user,
-          connection: identity.connection,
-          pending: config2.pending ? {
-            verificationUri: config2.pending.verificationUri,
-            expiresAt: config2.pending.expiresAt,
-            expectedEmail: config2.pending.expectedEmail
+          user: resolvedIdentity.user,
+          connection: resolvedIdentity.connection,
+          pending: refreshedConfig.pending ? {
+            verificationUri: refreshedConfig.pending.verificationUri,
+            expiresAt: refreshedConfig.pending.expiresAt,
+            expectedEmail: refreshedConfig.pending.expectedEmail
           } : void 0,
           actions: catalog.actions
         },
@@ -21531,7 +21677,7 @@ async function main() {
     };
     if (args.includes("--dry-run")) {
       const validated = validateInput("resume.create", payload);
-      const token = requireToken();
+      const token = await ensureToken();
       const catalog = await request("/api/actions", { token });
       if (!Array.isArray(catalog.actions) || !catalog.actions.some((entry2) => entry2.name === "resume.create")) {
         fail("ACTION_NOT_AUTHORIZED", "\u5F53\u524D\u8FDE\u63A5\u7684\u6388\u6743catalog\u4E0D\u5305\u542B\u6B64\u52A8\u4F5C\u3002\u8BF7\u4EBA\u6838\u5BF9\u8FDE\u63A5\u6743\u9650\u3002");
@@ -21570,7 +21716,7 @@ async function main() {
     };
     if (args.includes("--dry-run")) {
       const validated = validateInput("resume.copy", payload);
-      const token = requireToken();
+      const token = await ensureToken();
       const catalog = await request("/api/actions", { token });
       if (!Array.isArray(catalog.actions) || !catalog.actions.some((entry2) => entry2.name === "resume.copy")) {
         fail("ACTION_NOT_AUTHORIZED", "\u5F53\u524D\u8FDE\u63A5\u7684\u6388\u6743catalog\u4E0D\u5305\u542B\u6B64\u52A8\u4F5C\u3002\u8BF7\u4EBA\u6838\u5BF9\u8FDE\u63A5\u6743\u9650\u3002");
@@ -21731,13 +21877,17 @@ async function main() {
     return;
   }
   if (group === DOC_GROUP) {
+    const deferredDocToken = "__FOLIO_DEFERRED_DOC_TOKEN__";
     await runDocCommand({
       args,
       command,
       option,
       fail,
-      requireToken,
-      request,
+      requireToken: () => deferredDocToken,
+      request: async (pathname, options = {}) => {
+        const token = options.token === deferredDocToken ? await ensureToken() : options.token;
+        return request(pathname, { ...options, token });
+      },
       readPayload
     });
     return;
