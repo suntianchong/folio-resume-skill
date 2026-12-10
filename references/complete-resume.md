@@ -56,8 +56,18 @@ saved controlled style plus diagnosis; use `action schema proposal.submit` for
 all nested field schemas and its `additionalRules` refinements.
 Section kinds: basic/education/experience/projects/skills/custom.
 Each section needs at least one entry. Preserve stable IDs where appropriate.
-Text blocks: `{id,type:"paragraph",runs:[{text,bold?}]}` or
-`{id,type:"bullet"|"ordered",items:[[{text,bold?}]]}`.
+Optional `basic` identity fields on `basic.entries[0]`: `heading` (name),
+`subtitle` (target role), `email`, `phone`, `location`, `website`, and
+`employmentStatus` (e.g. `"在职 · 看机会"` / `"随时到岗"`, rendered conditionally
+as `当前状态` in `cn-classic`'s identity grid and in the contact row across other
+templates; omitted with zero empty placeholder when unset).
+Text blocks in `entry.body`:
+- `{id,type:"subheading",runs:[{text,bold?}]}` — first-class sub-project or
+  sub-role heading inside a single company entry (renders as `<h4>` across all
+  templates, keeps heading attached to its following bullets across page breaks,
+  and narrows `proposal diff` excerpts to the changed sub-project);
+- `{id,type:"paragraph",runs:[{text,bold?}]}`;
+- `{id,type:"bullet"|"ordered",items:[[{text,bold?}]]}`.
 
 If user requests a portrait, use the **external Agent's** image tool only:
 unmistakably synthetic fictional adult, head/shoulders, plain background,

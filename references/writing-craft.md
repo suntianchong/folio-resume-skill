@@ -62,6 +62,9 @@ Calibrate effort across the three layers based on candidate material density:
 - **Contact & Header Hygiene**:
   - Never include QR codes; note WeChat inline with phone if needed (`13800000000（微信同号）`).
   - Omit redundant personal trivia (full street address, multiple emails) *except* when targeting `国央企` where complete demographic fields (`籍贯 / 政治面貌`) are expected.
+  - When the user wants availability/job-search status shown (e.g. `在职 · 看机会` / `随时到岗` / `2 周内到岗`), set `basic.entries[0].employmentStatus` — `cn-classic` renders it natively in its `当前状态` identity grid slot and all other templates include it cleanly in the contact bar (hidden with zero spacing penalty when empty).
+- **Single-Company Multi-Project Hierarchy (`subheading` blocks)**:
+  - For domestic tech/product roles where one company spans 2–3 distinct projects (e.g. `字节跳动 -> 项目一 / 项目二 / 项目三`), use `{ id, type: "subheading", runs: [{ text: "项目一：..." }] }` followed by a `{ id, type: "bullet", items: [...] }` block instead of faking headings with bold single-item bullets or loose paragraphs. `subheading` renders consistently across all 18 templates, prevents orphan headings across page breaks, and makes `proposal diff` spotlight only the modified sub-project.
 - **Certificates, Courses & Skills Hygiene**:
   - **No "preparing/studying" certificates**: Delete `备考 CPA / 雅思`. If partial subjects are passed, write exact facts: `CPA（已通过会计、审计 2 科）`.
   - **All-or-nothing course grades**: Do not list grades on 3 cherry-picked courses while hiding others (signals weak grades elsewhere); either list core relevant courses cleanly or attach overall GPA/rank if strong.

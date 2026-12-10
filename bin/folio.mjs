@@ -20521,7 +20521,7 @@ var runDocCommand = async (ctx) => {
       fail2
     );
     const query = input2.includeArchived ? "?includeArchived=1" : "";
-    const result = await request2(`/api/documents${query}`, { token: requireToken() });
+    const result = await request2(`/api/documents${query}`, { token: requireToken(), retryOnTransient: true });
     if (!Array.isArray(result.documents)) {
       fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 documents \u5B57\u6BB5\u4E0D\u662F\u6570\u7EC4\u3002");
     }
@@ -20532,7 +20532,8 @@ var runDocCommand = async (ctx) => {
   if (command === "outline") {
     const { docId } = validateWithSchema(docIdInputSchema, { docId: args2[2] ?? "" }, fail2);
     const result = await request2(`/api/documents/${encodeURIComponent(docId)}/outline`, {
-      token: requireToken()
+      token: requireToken(),
+      retryOnTransient: true
     });
     if (!result.outline || typeof result.outline !== "object" || Array.isArray(result.outline)) {
       fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 outline \u5B57\u6BB5\u65E0\u6548\u3002");
@@ -20544,7 +20545,8 @@ var runDocCommand = async (ctx) => {
   if (command === "get") {
     const { docId } = validateWithSchema(docIdInputSchema, { docId: args2[2] ?? "" }, fail2);
     const result = await request2(`/api/documents/${encodeURIComponent(docId)}`, {
-      token: requireToken()
+      token: requireToken(),
+      retryOnTransient: true
     });
     if (!result.document || typeof result.document !== "object") {
       fail2("INVALID_RESPONSE", "\u670D\u52A1\u8FD4\u56DE\u7684 document \u5B57\u6BB5\u65E0\u6548\u3002");
@@ -20606,7 +20608,8 @@ var runDocCommand = async (ctx) => {
       `/api/documents/${encodeURIComponent(docId)}/proposals/${encodeURIComponent(proposalId)}/preview`,
       {
         method: "POST",
-        token: requireToken()
+        token: requireToken(),
+        retryOnTransient: true
       }
     );
     if (!result.preview || typeof result.preview !== "object") {
@@ -20624,6 +20627,7 @@ var version2 = external_exports.number().int().positive();
 var textRun = external_exports.object({ text: external_exports.string(), bold: external_exports.boolean().optional() });
 var richBlock = external_exports.discriminatedUnion("type", [
   external_exports.object({ id, type: external_exports.literal("paragraph"), runs: external_exports.array(textRun) }),
+  external_exports.object({ id, type: external_exports.literal("subheading"), runs: external_exports.array(textRun) }),
   external_exports.object({ id, type: external_exports.enum(["bullet", "ordered"]), items: external_exports.array(external_exports.array(textRun)) })
 ]);
 var entry = external_exports.object({
@@ -20646,8 +20650,10 @@ var section = external_exports.object({
   hidden: external_exports.boolean(),
   entries: external_exports.array(entry).min(1)
 });
-var style = external_exports.object({
-  templateId: external_exports.enum(TEMPLATE_IDS),
+var TEMPLATE_ID_FORMAT = /^[a-z][a-z0-9-]{1,60}$/;
+var KNOWN_TEMPLATE_IDS = new Set(TEMPLATE_IDS);
+var buildStyleSchema = (templateIdSchema) => external_exports.object({
+  templateId: templateIdSchema,
   accentColor: external_exports.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit HEX color.").transform((value) => value.toLowerCase()),
   fontSize: external_exports.number().min(9.75).max(14),
   lineHeight: external_exports.number().min(1.2).max(1.8),
@@ -20662,6 +20668,10 @@ var style = external_exports.object({
   photoY: external_exports.number().min(-25).max(25),
   pagePolicy: external_exports.enum(["auto", "one"])
 });
+var style = buildStyleSchema(external_exports.enum(TEMPLATE_IDS));
+var runtimeStyle = buildStyleSchema(
+  external_exports.string().regex(TEMPLATE_ID_FORMAT, "templateId \u5FC5\u987B\u4E3A\u975E\u7A7A\u5C0F\u5199\u6807\u8BC6\u7B26\uFF08\u5982 cn-modern\u3001cn-classic\uFF09\u3002")
+);
 var photo = external_exports.object({
   mimeType: external_exports.enum(["image/jpeg", "image/png", "image/webp"]),
   dataBase64: external_exports.string().min(1).max(8e6),
@@ -20670,14 +20680,15 @@ var photo = external_exports.object({
   source: external_exports.enum(["human_upload", "external_agent_synthetic"]).optional(),
   fictional: external_exports.boolean().optional()
 });
-var document = external_exports.object({
+var buildProposedDocumentSchema = (styleSchema) => external_exports.object({
   title: external_exports.string().min(1).max(100),
   language: external_exports.enum(["zh", "en"]),
   sections: external_exports.array(section).min(1),
-  style,
+  style: styleSchema,
   target: external_exports.object({ role: external_exports.string(), company: external_exports.string(), source: external_exports.string(), jd: external_exports.string() }),
   photo: photo.optional()
-}).superRefine((value, context) => {
+});
+var addAgentPhotoRefinements = (schema) => schema.superRefine((value, context) => {
   if (value.photo && (value.photo.source !== "external_agent_synthetic" || value.photo.fictional !== true)) {
     context.addIssue({
       code: "custom",
@@ -20692,23 +20703,42 @@ var document = external_exports.object({
     context.addIssue({ code: "custom", path: ["style", "photoMode"], message: "uploaded\u6A21\u5F0F\u9700\u8981\u5934\u50CF\u3002" });
   }
 });
-var proposalChange = external_exports.discriminatedUnion("op", [
+var proposedDocument = buildProposedDocumentSchema(style);
+var document = addAgentPhotoRefinements(proposedDocument);
+var runtimeProposedDocument = buildProposedDocumentSchema(runtimeStyle);
+var runtimeDocument = addAgentPhotoRefinements(runtimeProposedDocument);
+var buildProposalChangeSchema = (styleSchema, documentSchema) => external_exports.discriminatedUnion("op", [
   external_exports.object({
     op: external_exports.literal("update_entry"),
     sectionId: id,
     entryId: id,
     patch: entry.partial().omit({ id: true })
   }),
-  external_exports.object({ op: external_exports.literal("update_style"), patch: style.partial() }),
+  external_exports.object({ op: external_exports.literal("update_style"), patch: styleSchema.partial() }),
   external_exports.object({ op: external_exports.literal("reorder_section"), sectionId: id, toIndex: external_exports.number().int().nonnegative() }),
   external_exports.object({ op: external_exports.literal("set_section_hidden"), sectionId: id, hidden: external_exports.boolean() }),
   external_exports.object({
     op: external_exports.literal("replace_document"),
-    document,
+    document: documentSchema,
     factBasis: external_exports.literal("user_provided"),
     polishPolicy: external_exports.literal("no_new_facts")
   })
 ]);
+var proposalChange = buildProposalChangeSchema(style, document);
+var runtimeProposalChange = buildProposalChangeSchema(runtimeStyle, runtimeDocument);
+var proposalNotesSchema = external_exports.object({
+  rationale: external_exports.array(external_exports.object({
+    target: external_exports.string().min(1).max(160),
+    reason: external_exports.string().min(1).max(400),
+    source: external_exports.string().max(200).optional()
+  })).default([]),
+  tradeoffs: external_exports.array(external_exports.string().min(1).max(400)).default([]),
+  rejected: external_exports.array(external_exports.object({
+    option: external_exports.string().min(1).max(200),
+    reason: external_exports.string().min(1).max(400)
+  })).default([]),
+  openQuestions: external_exports.array(external_exports.string().min(1).max(400)).default([])
+});
 var inputSchemas = {
   "resume.list": external_exports.object({ includeArchived: external_exports.boolean().default(true) }).strict(),
   "resume.get": external_exports.object({
@@ -20743,7 +20773,7 @@ var inputSchemas = {
     resumeId: id,
     targetPages: external_exports.literal(1).default(1),
     proposalId: id.optional(),
-    document: document.optional()
+    document: proposedDocument.optional()
   }).strict(),
   "proposal.list": external_exports.object({ resumeId: id }).strict(),
   "proposal.get": external_exports.object({ proposalId: id }).strict(),
@@ -20754,19 +20784,7 @@ var inputSchemas = {
     baseVersion: version2,
     intent: external_exports.string().min(1).max(500),
     changes: external_exports.array(proposalChange).min(1),
-    notes: external_exports.object({
-      rationale: external_exports.array(external_exports.object({
-        target: external_exports.string().min(1).max(160),
-        reason: external_exports.string().min(1).max(400),
-        source: external_exports.string().max(200).optional()
-      })).default([]),
-      tradeoffs: external_exports.array(external_exports.string().min(1).max(400)).default([]),
-      rejected: external_exports.array(external_exports.object({
-        option: external_exports.string().min(1).max(200),
-        reason: external_exports.string().min(1).max(400)
-      })).default([]),
-      openQuestions: external_exports.array(external_exports.string().min(1).max(400)).default([])
-    }).optional(),
+    notes: proposalNotesSchema.optional(),
     supersedesProposalId: id.optional()
   }).strict(),
   "proposal.diff": external_exports.object({ proposalId: id }).strict(),
@@ -20798,6 +20816,44 @@ var inputSchemas = {
   }).strict(),
   "resume.decisions": external_exports.object({ resumeId: id }).strict()
 };
+var runtimeInputSchemas = {
+  "resume.layout.diagnose": external_exports.object({
+    resumeId: id,
+    targetPages: external_exports.literal(1).default(1),
+    proposalId: id.optional(),
+    document: runtimeProposedDocument.optional()
+  }).strict(),
+  "proposal.submit": external_exports.object({
+    proposalId: id,
+    idempotencyKey: id,
+    resumeId: id,
+    baseVersion: version2,
+    intent: external_exports.string().min(1).max(500),
+    changes: external_exports.array(runtimeProposalChange).min(1),
+    notes: proposalNotesSchema.optional(),
+    supersedesProposalId: id.optional()
+  }).strict()
+};
+var collectUnknownTemplateIds = (name, data) => {
+  const found = /* @__PURE__ */ new Set();
+  const inspect = (templateId) => {
+    if (typeof templateId === "string" && templateId && !KNOWN_TEMPLATE_IDS.has(templateId)) {
+      found.add(templateId);
+    }
+  };
+  if (name === "resume.layout.diagnose" && data && typeof data === "object") {
+    const doc = data.document;
+    inspect(doc?.style?.templateId);
+  }
+  if (name === "proposal.submit" && data && typeof data === "object") {
+    const changes = data.changes ?? [];
+    for (const change of changes) {
+      if (change.op === "update_style") inspect(change.patch?.templateId);
+      if (change.op === "replace_document") inspect(change.document?.style?.templateId);
+    }
+  }
+  return [...found];
+};
 var fail = (code, message, details) => {
   throw Object.assign(new Error(message), { code, details });
 };
@@ -20808,7 +20864,8 @@ var getInputSchema = (name) => {
   return inputSchemas[name];
 };
 var validateInput = (name, input2) => {
-  const result = getInputSchema(name).safeParse(input2);
+  const schema = runtimeInputSchemas[name] ?? getInputSchema(name);
+  const result = schema.safeParse(input2);
   if (!result.success) return fail("VALIDATION_ERROR", "CLI\u8F93\u5165\u4E0D\u7B26\u5408\u53C2\u6570\u7EA6\u675F\u3002", result.error.issues);
   if (name === "proposal.submit") {
     const changes = result.data.changes;
@@ -20950,27 +21007,97 @@ var keychain = {
     }
   }
 };
+var redactPhotoPayloads = (value) => {
+  if (Array.isArray(value)) {
+    return value.map((item) => redactPhotoPayloads(item));
+  }
+  if (!value || typeof value !== "object") {
+    return value;
+  }
+  const record2 = value;
+  if (typeof record2.dataBase64 === "string") {
+    const { dataBase64, ...rest } = record2;
+    return {
+      present: true,
+      ...rest,
+      bytes: dataBase64.length
+    };
+  }
+  const output2 = {};
+  for (const [key, child] of Object.entries(record2)) {
+    output2[key] = redactPhotoPayloads(child);
+  }
+  return output2;
+};
+var READ_ONLY_ACTIONS = /* @__PURE__ */ new Set([
+  "resume.list",
+  "resume.get",
+  "resume.outline",
+  "history.list",
+  "history.changes",
+  "proposal.list",
+  "proposal.get",
+  "proposal.diff",
+  "proposal.preview",
+  "resume.brief.get",
+  "resume.target.get",
+  "resume.decisions",
+  "resume.layout.diagnose"
+]);
+var TRANSIENT_RETRY_DELAYS_MS = [150, 350];
+var isRedirectFetchError = (error62) => {
+  const message = String(error62?.message ?? "").toLowerCase();
+  const causeMessage = String(
+    error62?.cause?.message ?? ""
+  ).toLowerCase();
+  return message.includes("redirect") || causeMessage.includes("redirect");
+};
 var request = async (pathname, options = {}) => {
-  let response;
-  try {
-    const target = new URL(pathname, origin);
-    if (!["http:", "https:"].includes(target.protocol) || target.username || target.password) {
-      fail("INVALID_ORIGIN", "FOLIO_ORIGIN \u5FC5\u987B\u662F\u4E0D\u542B\u51ED\u8BC1\u7684 HTTP(S) \u5730\u5740\u3002");
+  const target = (() => {
+    try {
+      const url2 = new URL(pathname, origin);
+      if (!["http:", "https:"].includes(url2.protocol) || url2.username || url2.password) {
+        fail("INVALID_ORIGIN", "FOLIO_ORIGIN \u5FC5\u987B\u662F\u4E0D\u542B\u51ED\u8BC1\u7684 HTTP(S) \u5730\u5740\u3002");
+      }
+      return url2;
+    } catch (error62) {
+      if (error62.code === "INVALID_ORIGIN") throw error62;
+      return fail("INVALID_ORIGIN", "FOLIO_ORIGIN \u5FC5\u987B\u662F\u4E0D\u542B\u51ED\u8BC1\u7684 HTTP(S) \u5730\u5740\u3002");
     }
-    response = await fetch(target, {
-      method: options.method ?? "GET",
-      redirect: "error",
-      signal: AbortSignal.timeout(3e4),
-      headers: {
-        "Content-Type": "application/json",
-        "X-Folio-Surface": "cli",
-        ...options.token ? { Authorization: `Bearer ${options.token}` } : {}
-      },
-      ...options.body ? { body: JSON.stringify(options.body) } : {}
-    });
-  } catch (error62) {
-    if (error62.code === "INVALID_ORIGIN") throw error62;
-    return fail("FOLIO_OFFLINE", "\u65E0\u6CD5\u8FDE\u63A5\u6240\u9009 Folio \u670D\u52A1\uFF0C\u6216\u670D\u52A1\u8D85\u65F6/\u91CD\u5B9A\u5411\u3002\u8BF7\u7528\u6237\u68C0\u67E5\u670D\u52A1\u4E0E\u5730\u5740\u3002");
+  })();
+  const maxAttempts = options.retryOnTransient ? TRANSIENT_RETRY_DELAYS_MS.length + 1 : 1;
+  let response;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      response = await fetch(target, {
+        method: options.method ?? "GET",
+        redirect: "error",
+        signal: AbortSignal.timeout(3e4),
+        headers: {
+          "Content-Type": "application/json",
+          "X-Folio-Surface": "cli",
+          ...options.headers ?? {},
+          ...options.token ? { Authorization: `Bearer ${options.token}` } : {}
+        },
+        ...options.body ? { body: JSON.stringify(options.body) } : {}
+      });
+    } catch (error62) {
+      if (error62.code === "INVALID_ORIGIN") throw error62;
+      if (options.retryOnTransient && attempt < maxAttempts - 1 && !isRedirectFetchError(error62)) {
+        await new Promise(
+          (resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAYS_MS[attempt])
+        );
+        continue;
+      }
+      return fail("FOLIO_OFFLINE", "\u65E0\u6CD5\u8FDE\u63A5\u6240\u9009 Folio \u670D\u52A1\uFF0C\u6216\u670D\u52A1\u8D85\u65F6/\u91CD\u5B9A\u5411\u3002\u8BF7\u7528\u6237\u68C0\u67E5\u670D\u52A1\u4E0E\u5730\u5740\u3002");
+    }
+    if (options.retryOnTransient && attempt < maxAttempts - 1 && (response.status === 502 || response.status === 503 || response.status === 504)) {
+      await new Promise(
+        (resolve) => setTimeout(resolve, TRANSIENT_RETRY_DELAYS_MS[attempt])
+      );
+      continue;
+    }
+    break;
   }
   let body;
   try {
@@ -21023,7 +21150,7 @@ var tryAutoExchangePending = async (pending) => {
       body: { deviceCode: pending.deviceCode }
     });
     const token = String(exchange.token);
-    const identity = await request("/api/agent/me", { token });
+    const identity = await request("/api/agent/me", { token, retryOnTransient: true });
     const expectedEmail = pending.expectedEmail === void 0 ? void 0 : normalizeEmail(pending.expectedEmail);
     const actualEmailInput = identity.user?.email;
     const actualEmail = actualEmailInput === void 0 ? void 0 : normalizeEmail(actualEmailInput);
@@ -21100,20 +21227,27 @@ var ensureToken = async () => {
   }
   return fail("NOT_CONNECTED", "\u5C1A\u672A\u8FDE\u63A5\u3002\u8BF7\u5148\u8FD0\u884C folio auth login --no-wait\u3002");
 };
-var action = async (name, input2) => {
+var wantsPhoto = () => args.includes("--photo") || args.includes("--include-photo");
+var action = async (name, input2, options = {}) => {
   const validated = validateInput(name, input2);
   const token = await ensureToken();
-  const catalog = await request("/api/actions", { token });
+  const catalog = await request("/api/actions", { token, retryOnTransient: true });
   if (!Array.isArray(catalog.actions)) fail("INVALID_RESPONSE", "\u670D\u52A1catalog\u4E0D\u662F\u52A8\u4F5C\u6570\u7EC4\u3002");
   if (!catalog.actions.some((entry2) => entry2.name === name)) {
     fail("ACTION_NOT_AUTHORIZED", "\u5F53\u524D\u8FDE\u63A5\u7684\u6388\u6743catalog\u4E0D\u5305\u542B\u6B64\u52A8\u4F5C\u3002\u8BF7\u4EBA\u6838\u5BF9\u8FDE\u63A5\u6743\u9650\u3002");
   }
+  const includePhoto = Boolean(
+    options.includePhoto || name === "resume.get" && Boolean(validated.includePhoto)
+  );
   const response = await request(`/api/actions/${encodeURIComponent(name)}`, {
     method: "POST",
     token,
-    body: validated
+    headers: includePhoto ? { "X-Folio-Include-Photo": "true" } : void 0,
+    body: validated,
+    retryOnTransient: READ_ONLY_ACTIONS.has(name)
   });
-  console.log(JSON.stringify(response.result, null, 2));
+  const output2 = includePhoto ? response.result : redactPhotoPayloads(response.result);
+  console.log(JSON.stringify(output2, null, 2));
 };
 var readStdin = async () => {
   if (process.stdin.isTTY) fail("INPUT_REQUIRED", "\u63D0\u4F9B --file <JSON\u6587\u4EF6> \u6216\u901A\u8FC7stdin\u8F93\u5165JSON\u3002");
@@ -21151,20 +21285,20 @@ var commandSpecs = [
   ["action catalog", "Live account/scope-filtered actions (requires connection)", "", ""],
   ["action schema", "Offline input JSON Schema including nested Proposal changes", "", "actionName"],
   ["action validate", "Offline input validation; does not prove facts/state/server acceptance", "--file", "actionName"],
-  ["action run", "Execute only an allowed live-catalog action", "--file", "actionName"],
+  ["action run", "Execute only an allowed live-catalog action; nested photo base64 redacted unless --photo", "--file --photo --include-photo", "actionName"],
   ["resume list", "Summaries only: counts, target, quota and pending proposals; no body or image bytes", "--archived", "resume.list"],
   ["resume outline", "Section/entry structure without prose; use before reading entries", "", "resume.outline"],
-  ["resume get", "Read latest saved resume; photo omitted unless --photo", "--photo", "resume.get"],
-  ["resume create", "Create independent blank draft", "--id --title --language --idempotency-key --dry-run", "resume.create"],
-  ["resume copy", "Copy latest saved source to independent draft", "--id --title --version --idempotency-key --dry-run", "resume.copy"],
-  ["resume archive", "Archive (not delete), only on user request", "--version", "resume.lifecycle.set"],
-  ["resume restore", "Restore archive (not trash), only on user request", "--version", "resume.lifecycle.set"],
-  ["history list", "Read saved business version snapshots", "", "history.list"],
+  ["resume get", "Read latest saved resume; photo omitted unless --photo", "--photo --include-photo", "resume.get"],
+  ["resume create", "Create independent blank draft; photo base64 redacted unless --photo", "--id --title --language --idempotency-key --dry-run --photo --include-photo", "resume.create"],
+  ["resume copy", "Copy latest saved source to independent draft; photo base64 redacted unless --photo", "--id --title --version --idempotency-key --dry-run --photo --include-photo", "resume.copy"],
+  ["resume archive", "Archive (not delete), only on user request; photo base64 redacted unless --photo", "--version --photo --include-photo", "resume.lifecycle.set"],
+  ["resume restore", "Restore archive (not trash), only on user request; photo base64 redacted unless --photo", "--version --photo --include-photo", "resume.lifecycle.set"],
+  ["history list", "Read saved business version snapshots; photo base64 redacted unless --photo", "--photo --include-photo", "history.list"],
   ["history changes", "Read audit changes since version", "--since", "history.changes"],
   ["layout diagnose", "Actual renderer on saved content, a pending proposal, or an unsubmitted document", "--target-pages --proposal --file", "resume.layout.diagnose"],
-  ["proposal submit", "Submit pending whole batch with rationale/trade-offs, never apply content", "--file", "proposal.submit"],
+  ["proposal submit", "Submit pending whole batch with rationale/trade-offs, never apply content; photo base64 redacted unless --photo", "--file --photo --include-photo", "proposal.submit"],
   ["proposal list", "Read proposals for selected resume", "", "proposal.list"],
-  ["proposal get", "Read proposal status and the Agent's stated reasons", "", "proposal.get"],
+  ["proposal get", "Read proposal status and the Agent's stated reasons; photo base64 redacted unless --photo", "--photo --include-photo", "proposal.get"],
   ["proposal diff", "Added/removed/changed/kept per section and entry, short excerpts only", "", "proposal.diff"],
   ["proposal preview", "Render the batch as it would be accepted: link, page images, PDF", "", "proposal.preview"],
   ["brief get", "Durable goal, constraints, must-keep/drop and open questions", "", "resume.brief.get"],
@@ -21180,20 +21314,20 @@ var printHelp = () => {
     "auth complete": "[--email <sameExpectedEmail>] [--no-wait]",
     "action schema": "<actionName>",
     "action validate": "<actionName> [--file <input.json>] # or stdin",
-    "action run": "<actionName> [--file <input.json>] # or stdin",
+    "action run": "<actionName> [--file <input.json>] [--photo] # or stdin",
     "resume list": "[--archived]",
     "resume outline": "<resumeId>",
     "resume get": "<resumeId> [--photo]",
-    "resume create": "--id <newId> --title <title> [--language zh|en] [--idempotency-key <key>] [--dry-run]",
-    "resume copy": "<sourceId> --id <newId> --title <title> --version <latestVersion> [--idempotency-key <key>] [--dry-run]",
-    "resume archive": "<resumeId> --version <latestVersion>",
-    "resume restore": "<resumeId> --version <latestVersion>",
-    "history list": "<resumeId>",
+    "resume create": "--id <newId> --title <title> [--language zh|en] [--idempotency-key <key>] [--dry-run] [--photo]",
+    "resume copy": "<sourceId> --id <newId> --title <title> --version <latestVersion> [--idempotency-key <key>] [--dry-run] [--photo]",
+    "resume archive": "<resumeId> --version <latestVersion> [--photo]",
+    "resume restore": "<resumeId> --version <latestVersion> [--photo]",
+    "history list": "<resumeId> [--photo]",
     "history changes": "<resumeId> [--since <n>]",
     "layout diagnose": "<resumeId> [--target-pages 1] [--proposal <id>] [--file <document.json>]",
-    "proposal submit": "[--file <proposal.json>] # or stdin",
+    "proposal submit": "[--file <proposal.json>] [--photo] # or stdin",
     "proposal list": "<resumeId>",
-    "proposal get": "<proposalId>",
+    "proposal get": "<proposalId> [--photo]",
     "proposal diff": "<proposalId>",
     "proposal preview": "<proposalId>",
     "brief get": "<resumeId>",
@@ -21249,7 +21383,7 @@ var checkArguments = () => {
   const spec = commandSpecs.find(([command]) => command === key);
   if (!spec) return fail("UNKNOWN_COMMAND", "\u672A\u77E5\u547D\u4EE4\uFF1B\u8BF7\u8FD0\u884C folio help \u6216 folio help --json\u3002");
   const flags = new Set(spec[2].split(" ").filter(Boolean));
-  const booleanFlags = /* @__PURE__ */ new Set(["--no-wait", "--replace", "--archived", "--photo", "--dry-run"]);
+  const booleanFlags = /* @__PURE__ */ new Set(["--no-wait", "--replace", "--archived", "--photo", "--include-photo", "--dry-run"]);
   const positional = [];
   for (let i = key === "doctor" ? 1 : 2; i < args.length; i++) {
     const argument = args[i];
@@ -21348,18 +21482,23 @@ async function main() {
     return;
   }
   if (group === "action" && command === "validate") {
-    validateInput(args[2], await readPayload());
+    const validated = validateInput(args[2], await readPayload());
+    const unknownTemplates = collectUnknownTemplateIds(args[2], validated);
+    const warnings = unknownTemplates.map(
+      (templateId) => `templateId "${templateId}" \u4E0D\u5728\u5F53\u524D CLI \u5185\u7F6E\u7684 ${TEMPLATE_IDS.length} \u5957\u6A21\u677F\u6E05\u5355\u4E2D\uFF1B\u5DF2\u6309\u683C\u5F0F\u653E\u884C\uFF0C\u5B9E\u9645\u53EF\u7528\u6027\u4EE5\u670D\u52A1\u7AEF /health contract.templates \u4E3A\u51C6\u3002`
+    );
     console.log(JSON.stringify({
       ok: true,
       action: args[2],
       validInput: true,
       serverValidated: false,
+      ...warnings.length ? { warnings } : {},
       message: "\u8F93\u5165Schema\u6709\u6548\uFF1B\u4E0D\u4EE3\u8868\u4E8B\u5B9E\u3001\u76EE\u6807\u5B58\u5728\u3001\u7248\u672C\u3001\u6743\u9650\u6216\u5B9E\u9645\u6392\u7248\u6709\u6548\u3002"
     }, null, 2));
     return;
   }
   if (group === "action" && command === "catalog") {
-    const result = await request("/api/actions", { token: await ensureToken() });
+    const result = await request("/api/actions", { token: await ensureToken(), retryOnTransient: true });
     console.log(JSON.stringify({
       ok: true,
       origin,
@@ -21370,11 +21509,11 @@ async function main() {
   }
   if (group === "action" && command === "run") {
     getInputSchema(args[2]);
-    await action(args[2], await readPayload());
+    await action(args[2], await readPayload(), { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "doctor") {
-    const health = await request("/health");
+    const health = await request("/health", { retryOnTransient: true });
     if (!health.buildId || health.restartRequired || (health.contract?.version ?? 0) < 2) {
       throw Object.assign(new Error("\u670D\u52A1\u8FDB\u7A0B\u7248\u672C\u8FC7\u65E7\u6216\u78C1\u76D8\u6784\u5EFA\u5DF2\u66F4\u65B0\uFF1B\u8BF7\u7EF4\u62A4\u8005\u5728\u76F8\u540C\u6570\u636E\u5E93\u4E0A\u6784\u5EFA\u5E76\u91CD\u542F\u3002"), {
         code: "SERVER_RESTART_REQUIRED",
@@ -21406,7 +21545,7 @@ async function main() {
     }
     if (command === "login" && (config2.tokenStorage || config2.token || process.env.FOLIO_TOKEN) && !args.includes("--replace")) {
       try {
-        const existing = await request("/api/agent/me", { token: await ensureToken() });
+        const existing = await request("/api/agent/me", { token: await ensureToken(), retryOnTransient: true });
         const actualEmailInput = existing.user?.email;
         const actualEmail = actualEmailInput === void 0 ? void 0 : normalizeEmail(actualEmailInput);
         if (!expectedEmail || actualEmail === expectedEmail) {
@@ -21499,7 +21638,7 @@ async function main() {
           method: "POST",
           body: { deviceCode: start.deviceCode }
         });
-        const identity = await request("/api/agent/me", { token: String(exchange.token) });
+        const identity = await request("/api/agent/me", { token: String(exchange.token), retryOnTransient: true });
         const actualEmailInput = identity.user?.email;
         const actualEmail = actualEmailInput === void 0 ? void 0 : normalizeEmail(actualEmailInput);
         if (expectedEmail && actualEmail !== expectedEmail) {
@@ -21618,8 +21757,8 @@ async function main() {
     }
     const refreshedConfig = loadConfig();
     const [resolvedIdentity, catalog] = await Promise.all([
-      identity ? Promise.resolve(identity) : request("/api/agent/me", { token }),
-      request("/api/actions", { token })
+      identity ? Promise.resolve(identity) : request("/api/agent/me", { token, retryOnTransient: true }),
+      request("/api/actions", { token, retryOnTransient: true })
     ]);
     console.log(
       JSON.stringify(
@@ -21661,7 +21800,7 @@ async function main() {
     return;
   }
   if (group === "resume" && command === "get") {
-    await action("resume.get", { resumeId: args[2], includePhoto: args.includes("--photo") });
+    await action("resume.get", { resumeId: args[2], includePhoto: wantsPhoto() }, { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "resume" && command === "outline") {
@@ -21678,14 +21817,15 @@ async function main() {
     if (args.includes("--dry-run")) {
       const validated = validateInput("resume.create", payload);
       const token = await ensureToken();
-      const catalog = await request("/api/actions", { token });
+      const catalog = await request("/api/actions", { token, retryOnTransient: true });
       if (!Array.isArray(catalog.actions) || !catalog.actions.some((entry2) => entry2.name === "resume.create")) {
         fail("ACTION_NOT_AUTHORIZED", "\u5F53\u524D\u8FDE\u63A5\u7684\u6388\u6743catalog\u4E0D\u5305\u542B\u6B64\u52A8\u4F5C\u3002\u8BF7\u4EBA\u6838\u5BF9\u8FDE\u63A5\u6743\u9650\u3002");
       }
       const listed = (await request("/api/actions/resume.list", {
         method: "POST",
         token,
-        body: { includeArchived: true }
+        body: { includeArchived: true },
+        retryOnTransient: true
       })).result;
       const idempotentExisting = listed.resumes.some((item) => item.id === validated.resumeId);
       const wouldSucceed = idempotentExisting || listed.quota.remaining > 0;
@@ -21703,7 +21843,7 @@ async function main() {
       }, null, 2));
       return;
     }
-    await action("resume.create", payload);
+    await action("resume.create", payload, { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "resume" && command === "copy") {
@@ -21717,14 +21857,15 @@ async function main() {
     if (args.includes("--dry-run")) {
       const validated = validateInput("resume.copy", payload);
       const token = await ensureToken();
-      const catalog = await request("/api/actions", { token });
+      const catalog = await request("/api/actions", { token, retryOnTransient: true });
       if (!Array.isArray(catalog.actions) || !catalog.actions.some((entry2) => entry2.name === "resume.copy")) {
         fail("ACTION_NOT_AUTHORIZED", "\u5F53\u524D\u8FDE\u63A5\u7684\u6388\u6743catalog\u4E0D\u5305\u542B\u6B64\u52A8\u4F5C\u3002\u8BF7\u4EBA\u6838\u5BF9\u8FDE\u63A5\u6743\u9650\u3002");
       }
       const listed = (await request("/api/actions/resume.list", {
         method: "POST",
         token,
-        body: { includeArchived: true }
+        body: { includeArchived: true },
+        retryOnTransient: true
       })).result;
       const idempotentExisting = listed.resumes.some((item) => item.id === validated.newResumeId);
       let currentSourceVersion;
@@ -21733,7 +21874,8 @@ async function main() {
         const outlineRes = (await request("/api/actions/resume.outline", {
           method: "POST",
           token,
-          body: { resumeId: validated.sourceResumeId }
+          body: { resumeId: validated.sourceResumeId },
+          retryOnTransient: true
         })).result;
         currentSourceVersion = outlineRes.outline.version;
         if (currentSourceVersion !== validated.expectedSourceVersion) {
@@ -21757,7 +21899,7 @@ async function main() {
       }, null, 2));
       return;
     }
-    await action("resume.copy", payload);
+    await action("resume.copy", payload, { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "resume" && ["archive", "restore"].includes(command)) {
@@ -21765,7 +21907,7 @@ async function main() {
       resumeId: args[2],
       expectedVersion: Number(option("--version")),
       lifecycle: command === "archive" ? "archived" : "active"
-    });
+    }, { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "history" && command === "changes") {
@@ -21776,7 +21918,7 @@ async function main() {
     return;
   }
   if (group === "history" && command === "list") {
-    await action("history.list", { resumeId: args[2] });
+    await action("history.list", { resumeId: args[2] }, { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "layout" && command === "diagnose") {
@@ -21804,6 +21946,14 @@ async function main() {
       } else {
         docPayload = inner;
       }
+      if (docPayload && typeof docPayload === "object" && !Array.isArray(docPayload)) {
+        const docRecord = docPayload;
+        const maybePhoto = docRecord.photo;
+        if (maybePhoto && typeof maybePhoto === "object" && !Array.isArray(maybePhoto) && !("dataBase64" in maybePhoto) && maybePhoto.present === true) {
+          const { photo: _redactedPhoto, ...withoutRedacted } = docRecord;
+          docPayload = withoutRedacted;
+        }
+      }
     }
     await action("resume.layout.diagnose", {
       resumeId: args[2],
@@ -21814,7 +21964,7 @@ async function main() {
     return;
   }
   if (group === "proposal" && command === "submit") {
-    await action("proposal.submit", await readPayload());
+    await action("proposal.submit", await readPayload(), { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "proposal" && command === "list") {
@@ -21822,7 +21972,7 @@ async function main() {
     return;
   }
   if (group === "proposal" && command === "get") {
-    await action("proposal.get", { proposalId: args[2] });
+    await action("proposal.get", { proposalId: args[2] }, { includePhoto: wantsPhoto() });
     return;
   }
   if (group === "proposal" && command === "diff") {

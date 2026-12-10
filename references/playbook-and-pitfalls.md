@@ -96,7 +96,7 @@ demo from an existing resume (e.g. `v8`), follow this exact 7-step loop:
       Prefer trimming low-relevance bullets or switching to a higher-capacity
       template before pushing typography below `readabilityFloor`.
 - **Single-page template pixel capacity (`availableHeight`) & current 18 `templateId` catalog (16 formal + 2 research)**:
-  - `cn-classic` (Chinese serif, A4): **`808.87px`** — highest capacity (+48.87px over `onyx`)
+  - `cn-classic` (Chinese serif, A4): **`808.87px`** — highest capacity (+48.87px over `onyx`); vertical padding is locked at `17px` top / `22.7px` bottom so `pageMargin` only adjusts left/right margins (wrapping width) and never changes `availableHeight` — inspect `layoutNotes` in `layout diagnose` output and prioritize `sectionGap`, `lineHeight`, `fontSize` or content cuts when `pageMargin` is already compact.
   - Modern Chinese & multi-language A4 templates (**`760px`**): formal `cn-modern`, `cn-sidebar`, `cn-editorial`, `cn-banner`, `cn-tech`, `cn-campus` (campus & academic), `cn-charcoal-rail` (dark left rail), `cn-accent-frame` (left bar accent), `cn-timeline` (vertical timeline), `onyx`, `rhyhorn`; research `bronzor`, `persian`
   - English Letter templates: `en-classic` (**`695.3px`**), `en-executive` (**`692.47px`**, executive serif, Letter), `en-academic` (**`691.47px`**, academic & research CV, Letter), `en-engineering` (**`684.71px`**, dense technical serif)
   - Optional style controls shared across templates: `photoPosition` (`right` | `left` | `top-center`), `photoSize` (`sm` | `md` | `lg`) — always validate via `action schema proposal.submit` before submitting.
@@ -141,6 +141,7 @@ demo from an existing resume (e.g. `v8`), follow this exact 7-step loop:
 
 | Code / Signal | Meaning | Deterministic recovery |
 | :--- | :--- | :--- |
+| `IDEMPOTENCY_CONFLICT` (409) | `idempotencyKey` (or `proposalId`) was already used by an earlier proposal with a *different* payload (`details.existingProposalId` identifies it). | Never silently ignore. Inspect the existing proposal if needed, then resubmit with a **new** `idempotencyKey` + `proposalId` (and pass `supersedesProposalId: details.existingProposalId` if replacing a still-pending batch). Exact same-payload retries return `idempotentHit: true` instead of an error. |
 | `STALE_VERSION` | Resume or brief moved to a newer version since you read it. | Re-read `resume get <id>` + `history changes <id> --since <v>` (or `brief get <id>`). Re-evaluate your changes on the new baseline; submit with a new `proposalId` / `idempotencyKey`. |
 | `LAYOUT_OVERFLOW` (422) or `layoutUnsafe: true` | A single unsplittable DOM unit (e.g. one giant `<li>` bullet item, or a huge paragraph in a non-splitting template) is taller than an entire page (`current.unsplittableEntries` names the offending entry IDs). | Break the oversized bullet/paragraph into smaller `<li>` items or shorter paragraphs, then re-run `layout diagnose --file`. |
 | `CONFIG_UNWRITABLE` | `FOLIO_CONFIG_DIR` or `config.json` cannot be written in the current sandbox; CLI halted *before* consuming the single-use `deviceCode`. | Fix `FOLIO_CONFIG_DIR` permissions/path (e.g. point to a writable profile dir with the pending config) and re-run `folio auth complete --no-wait` — no browser re-approval needed. |

@@ -120,9 +120,12 @@ Installation and the shortest handoff message: [START-HERE.md](START-HERE.md).
   resumes are omitted from `resumes[]`) — never body text or image data. Then
   `resume outline <id>` for structure (ids, headings, dates, sizes), then
   `resume get <id>` for prose (plus `lastChange` showing whether a human or
-  Agent saved the latest version). The photo is omitted unless the user asks about
-  the portrait, and only then use `resume get <id> --photo`; never paste base64
-  or data URLs back into the conversation.
+  Agent saved the latest version). Nested `photo.dataBase64` is redacted into
+  compact metadata (`{ present: true, mimeType, bytes, ... }`) by default across
+  all read and write commands (`resume get/copy/create`, `proposal submit/get`,
+  `history list`); pass `--photo` (or `--include-photo`) only when the user asks
+  about the portrait, and never paste base64 or data URLs back into the
+  conversation.
 - Read `brief get <resumeId>`, `target get <resumeId>` (when `target.hasJd` or
   `target.role` is set in `resume list` / `resume outline`), and
   `proposal decisions <resumeId>` before you propose anything. Together they are
@@ -189,6 +192,10 @@ Installation and the shortest handoff message: [START-HERE.md](START-HERE.md).
 - `STALE_VERSION`: re-read resume + `history changes`, re-evaluate the whole
   batch, use fresh IDs/key and latest `baseVersion`; use
   `supersedesProposalId` for a pending batch being replaced. No old-payload retry.
+- `proposal submit` idempotency: exact payload replay returns `idempotentHit: true`
+  with the original proposal; reusing the same `idempotencyKey` with a different
+  payload fails with `409 IDEMPOTENCY_CONFLICT` (`existingProposalId` + recovery
+  guidance) instead of silently returning the old batch.
 - After submitting, re-read Proposal + resume. Report actual status, baseline,
   whether accepted content changed, and the user's next step (whole-batch review).
   If another actor saved meanwhile, report that conflict; do not overwrite.

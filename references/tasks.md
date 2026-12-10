@@ -34,7 +34,12 @@ submit/validate/run can also consume JSON stdin. Do not send tokens to chat.
 
 Read in ascending cost: `list` is summaries (counts, target, photo size, pending
 proposals), `outline` is structure without prose, `get` is the document without
-image bytes. Never inline base64 into the prompt.
+image bytes. All read and write CLI commands (`resume get/copy/create`,
+`proposal submit/get`, `history list`, `action run`) redact nested
+`photo.dataBase64` into compact metadata (`{ present: true, mimeType, bytes, ... }`)
+by default so large portraits never truncate stdout; pass `--photo` (or
+`--include-photo`) only when explicitly needed, and never inline base64 into the
+prompt.
 List defaults to active only; `--archived` includes archived, never trash.
 History is saved snapshots/audited changes, not original attachments.
 
@@ -136,8 +141,12 @@ all target IDs exist, all changes can be applied, or real preview/PDF acceptance
 Report pending vs accepted exactly; only the human reviews/applies the batch.
 
 On stale, read latest + changes; recompute, then use a new proposal ID/key with
-`supersedesProposalId` for a pending old batch. Retrying a previously successful
-key may return its original Proposal, even if it is now stale or superseded.
+`supersedesProposalId` for a pending old batch. Replaying the exact same semantic
+payload with the same `idempotencyKey` returns the original Proposal with
+`idempotentHit: true`; reusing the same `idempotencyKey` with a different payload
+returns `409 IDEMPOTENCY_CONFLICT` (with `details.existingProposalId`) so silent
+no-op writes cannot occur — generate a new `idempotencyKey` (and optionally pass
+`supersedesProposalId`) before retrying.
 
 ## Brief and decisions (read before planning)
 
